@@ -1,5 +1,5 @@
-import * as THREE from './three.module.min.js?v=5';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=5';
+import * as THREE from './three.module.min.js?v=8';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=8';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -203,7 +203,7 @@ function buildProps(m) {
   // zone
   zoneWall = new THREE.Mesh(
     new THREE.CylinderGeometry(1, 1, 1, 72, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xff2d55, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, fog: false })
+    new THREE.MeshBasicMaterial({ color: 0xff2d55, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false, fog: false })
   );
   zoneWall.frustumCulled = false;
   scene.add(zoneWall);
@@ -292,6 +292,7 @@ function buildTouchUI() {
 }
 
 const touchUI = isTouch ? buildTouchUI() : null;
+if (isTouch) document.body.classList.add('touch');
 if (touchUI) {
   const fireDown = (e) => { e.preventDefault(); touch.fire = true; touchUI.fire.style.background = 'rgba(255,107,61,.85)'; };
   const fireUp = (e) => { e.preventDefault(); touch.fire = false; touchUI.fire.style.background = 'rgba(255,107,61,.55)'; };
@@ -533,8 +534,8 @@ function syncWorld(m, alpha) {
 
   // zone
   const z = m.zone;
-  zoneWall.position.set(z.cx, 45, z.cz);
-  zoneWall.scale.set(z.r, 90, z.r);
+  zoneWall.position.set(z.cx, 22, z.cz);
+  zoneWall.scale.set(z.r, 44, z.r);
   zoneRing.position.set(z.cx, 0.08, z.cz);
   zoneRing.scale.set(z.r, z.r, 1);
   if (z.mode === 'shrink') {
@@ -562,12 +563,14 @@ function syncWorld(m, alpha) {
   pos.needsUpdate = true;
 }
 
+function portrait2() { return camera.aspect < 0.95; }
 function updateCamera(m, dt, alpha) {
   const p = m.player;
   const px = lerp(p.px ?? p.x, p.x, alpha);
   const pz = lerp(p.pz ?? p.z, p.z, alpha);
-  const targetY = 1.75;
-  const dist = 4.9;
+  const targetY = portrait2() ? 2.05 : 1.75;
+  const portrait = camera.aspect < 0.95;
+  const dist = portrait ? 6.3 : 4.9;
   const cy = Math.cos(look.pitch), sy = Math.sin(look.pitch);
   const fx = Math.sin(look.yaw) * cy, fz = Math.cos(look.yaw) * cy, fy = sy;
   const tx = px, ty = targetY, tz = pz;

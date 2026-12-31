@@ -124,7 +124,19 @@ function makeEntity(m, opts) {
 
 function spawnAll(m, botCount) {
   m.entities = [];
-  const p = freeSpot(m, 70);
+  let p = freeSpot(m, 70);
+  if (m.obstacles.length) {
+    for (let i = 0; i < 24; i++) {
+      const o = m.obstacles[Math.floor(m.rand() * m.obstacles.length)];
+      const a = m.rand() * TAU;
+      const x = o.x + Math.cos(a) * (Math.max(o.w, o.d) / 2 + 6 + m.rand() * 10);
+      const z = o.z + Math.sin(a) * (Math.max(o.w, o.d) / 2 + 6 + m.rand() * 10);
+      if (blocked(m, x, z, 2.2)) continue;
+      if (Math.hypot(x, z) > 900) continue;
+      p = { x, z };
+      break;
+    }
+  }
   const player = makeEntity(m, { isPlayer: true, name: 'You', x: p.x, z: p.z });
   player.reserve = 24;
   m.player = player;
