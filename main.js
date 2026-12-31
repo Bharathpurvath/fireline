@@ -1,9 +1,9 @@
-import * as THREE from './three.module.min.js?v=19';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt } from './sim.js?v=19';
-import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=19';
-import { GLTFLoader } from './GLTFLoader.js?v=19';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=19';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=19';
+import * as THREE from './three.module.min.js?v=20';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt } from './sim.js?v=20';
+import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=20';
+import { GLTFLoader } from './GLTFLoader.js?v=20';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=20';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=20';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -848,11 +848,11 @@ function syncWorld(m, alpha, dt = 0.016) {
 function portrait2() { return camera.aspect < 0.95; }
 function updateCamera(m, dt, alpha) {
   const p = m.player;
+  const dropping = m.phase === 'drop';
   const px = lerp(p.px ?? p.x, p.x, alpha);
   const pz = lerp(p.pz ?? p.z, p.z, alpha);
   const targetY = dropping ? 1.0 : portrait2() ? 1.95 : 1.7;
   const portrait = camera.aspect < 0.95;
-  const dropping = m.phase === 'drop';
   const dist = dropping ? (portrait ? 11 : 13) : portrait ? 7.4 : 6.6;
   const pitchUse = dropping ? Math.min(look.pitch, -0.25) : look.pitch;
   const cy = Math.cos(pitchUse), sy = Math.sin(pitchUse);
