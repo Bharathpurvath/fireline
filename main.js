@@ -1,9 +1,9 @@
-import * as THREE from './three.module.min.js?v=13';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=13';
-import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=13';
-import { GLTFLoader } from './GLTFLoader.js?v=13';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=13';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=13';
+import * as THREE from './three.module.min.js?v=14';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=14';
+import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=14';
+import { GLTFLoader } from './GLTFLoader.js?v=14';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=14';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=14';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -276,22 +276,24 @@ function loadCharacterModel() {
   return new Promise((resolve) => {
     const loader = new GLTFLoader();
     loader.load('./knight.glb', (gltf) => {
-      // measure the rig from its bones: skinned mesh bounding boxes lie about scale
+      // size the rig from the body geometry, not from the bones: the head mesh sits
+      // above the head bone, so bone span under-reports the character height
       let minY = 1e9, maxY = -1e9;
+      gltf.scene.updateMatrixWorld(true);
       gltf.scene.traverse((o) => {
-        if (o.isBone) {
-          const p = new THREE.Vector3();
-          o.getWorldPosition(p);
-          if (p.y < minY) minY = p.y;
-          if (p.y > maxY) maxY = p.y;
-        }
+        if (!o.isSkinnedMesh || !/Knight_|Cape|Helmet/i.test(o.name)) return;
+        o.geometry.computeBoundingBox();
+        const bb = o.geometry.boundingBox;
+        if (!bb) return;
+        minY = Math.min(minY, bb.min.y);
+        maxY = Math.max(maxY, bb.max.y);
       });
-      const boneHeight = maxY > minY ? maxY - minY : 2.2;
+      const bodyHeight = maxY > minY ? maxY - minY : 1.85;
       charTemplate = {
         scene: gltf.scene,
         animations: gltf.animations,
-        scale: 1.95 / boneHeight,
-        footOffset: -minY * (1.95 / boneHeight),
+        scale: 1.85 / bodyHeight,
+        footOffset: -minY * (1.85 / bodyHeight),
       };
       resolve(true);
     }, undefined, (err) => {
@@ -305,8 +307,8 @@ function loadCharacterModel() {
 function mergeBody(root) {
   const keep = [], drop = [];
   root.traverse((o) => {
-    if (!o.isSkinnedMesh) return;
-    if (/Knight_|Cape|Helmet/i.test(o.name)) keep.push(o);
+    if (!o.isMesh && !o.isSkinnedMesh) return;
+    if (o.isSkinnedMesh && /Knight_|Cape|Helmet/i.test(o.name)) keep.push(o);
     else drop.push(o);
   });
   for (const m of drop) { if (m.parent) m.parent.remove(m); }
