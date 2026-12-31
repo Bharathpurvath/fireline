@@ -1,9 +1,9 @@
-import * as THREE from './three.module.min.js?v=18';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt } from './sim.js?v=18';
-import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=18';
-import { GLTFLoader } from './GLTFLoader.js?v=18';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=18';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=18';
+import * as THREE from './three.module.min.js?v=19';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt } from './sim.js?v=19';
+import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=19';
+import { GLTFLoader } from './GLTFLoader.js?v=19';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=19';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=19';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -393,6 +393,14 @@ function buildChars(m) {
       death: actions.Death_A ? 'Death_A' : 'Death_B',
     };
     const gun = makeGun(root);
+    const canopy = new THREE.Mesh(
+      new THREE.BoxGeometry(1.9, 0.12, 1.9),
+      new THREE.MeshLambertMaterial({ color: e.isPlayer ? 0x2ec4f0 : 0xff8a4c })
+    );
+    canopy.position.set(0, 3.0, 0);
+    canopy.visible = false;
+    canopy.castShadow = true;
+    root.add(canopy);
     if (e.revenge) {
       const marker = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 4), new THREE.MeshBasicMaterial({ color: 0xff2d55 }));
       marker.position.set(0, 2.35, 0);
@@ -401,7 +409,7 @@ function buildChars(m) {
     }
     scene.add(root);
     chars.push({
-      e, root, mixer, actions, gun, cur: 'Idle', punchUntil: 0, deathAt: -1,
+      e, root, mixer, actions, gun, canopy, cur: 'Idle', punchUntil: 0, deathAt: -1,
       lastX: e.x, lastZ: e.z, speed: 0,
     });
   }
@@ -436,6 +444,12 @@ function syncChars(m, alpha, dt) {
     c.root.position.set(x, air + drop, z);
     c.root.rotation.set(lean, yaw, 0);
 
+    if (c.canopy) c.canopy.visible = !!e.gliding && e.alive;
+    if (e.gliding && e.alive) {
+      setAction(c, c.actions.Jump_Idle ? 'Jump_Idle' : charTemplate.clips.jump, false);
+      c.mixer.update(dt);
+      return;
+    }
     if (!e.alive) {
       if (c.deathAt < 0) {
         c.deathAt = now;
@@ -836,10 +850,12 @@ function updateCamera(m, dt, alpha) {
   const p = m.player;
   const px = lerp(p.px ?? p.x, p.x, alpha);
   const pz = lerp(p.pz ?? p.z, p.z, alpha);
-  const targetY = portrait2() ? 1.95 : 1.7;
+  const targetY = dropping ? 1.0 : portrait2() ? 1.95 : 1.7;
   const portrait = camera.aspect < 0.95;
-  const dist = portrait ? 7.4 : 6.6;
-  const cy = Math.cos(look.pitch), sy = Math.sin(look.pitch);
+  const dropping = m.phase === 'drop';
+  const dist = dropping ? (portrait ? 11 : 13) : portrait ? 7.4 : 6.6;
+  const pitchUse = dropping ? Math.min(look.pitch, -0.25) : look.pitch;
+  const cy = Math.cos(pitchUse), sy = Math.sin(pitchUse);
   const fx = Math.sin(look.yaw) * cy, fz = Math.cos(look.yaw) * cy, fy = sy;
   const tx = px, ty = targetY, tz = pz;
   const rx = Math.cos(look.yaw), rz = -Math.sin(look.yaw);
@@ -873,7 +889,10 @@ function updateHud(m) {
   ui.alive.textContent = alive;
   ui.kills.textContent = m.player.kills;
   const z = m.zone;
-  if (z.mode === 'wait') {
+  if (m.phase === 'drop') {
+    ui.zone.textContent = `Gliding - landing in ${Math.max(0, Math.ceil(m.dropTimer))}s`;
+    ui.zone.classList.add('closing');
+  } else if (z.mode === 'wait') {
     ui.zone.textContent = `Zone closes in ${Math.max(0, Math.ceil(z.timer))}s`;
     ui.zone.classList.remove('closing');
   } else {

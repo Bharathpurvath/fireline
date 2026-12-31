@@ -233,6 +233,16 @@ export function createMatch(opts = {}) {
   };
   genWorld(m);
   spawnAll(m, opts.bots === undefined ? 14 : opts.bots);
+  m.phase = 'drop';
+  m.dropTimer = 9;
+  m.entities.forEach((e, i) => {
+    e.y = e.isPlayer ? 62 : 55 + m.rand() * 14;
+    e.airborne = true;
+    e.gliding = true;
+    const a = AREAS[i % AREAS.length];
+    const ang = m.rand() * TAU, rad = m.rand() * a.r * 0.8;
+    e.dropTarget = e.isPlayer ? { x: e.x, z: e.z } : { x: a.x + Math.cos(ang) * rad, z: a.z + Math.sin(ang) * rad };
+  });
   if (opts.revengeName) {
     const target = m.entities.find((e) => !e.isPlayer);
     if (target) {
@@ -602,6 +612,40 @@ function pickLoot(m, e) {
 
 // ---------------- tick ----------------
 
+function updateDrop(m, dt, input) {
+  m.dropTimer -= dt;
+  const glideSpeed = 11;
+  for (const e of m.entities) {
+    if (!e.gliding) continue;
+    let gx = e.dropTarget.x, gz = e.dropTarget.z;
+    const dx = gx - e.x, dz = gz - e.z;
+    const d = Math.hypot(dx, dz);
+    if (e.isPlayer && input) {
+      // the player steers with the stick and keeps their chosen landing point
+      const mx = input.moveX || 0, mz = input.moveZ || 0;
+      const len = Math.hypot(mx, mz);
+      if (len > 0.05) {
+        e.x = clamp(e.x + (mx / Math.max(1, len)) * glideSpeed * dt, -HALF + 2, HALF - 2);
+        e.z = clamp(e.z + (mz / Math.max(1, len)) * glideSpeed * dt, -HALF + 2, HALF - 2);
+        if (input.yaw !== undefined) e.yaw = input.yaw;
+      }
+    } else if (d > 1.2) {
+      e.x += (dx / d) * glideSpeed * dt;
+      e.z += (dz / d) * glideSpeed * dt;
+      e.yaw = Math.atan2(dx, dz);
+    }
+    e.y -= 9.5 * dt;
+    if (e.y <= 0) { e.y = 0; e.gliding = false; e.airborne = false; }
+  }
+  const gliding = m.entities.some((e) => e.gliding);
+  if (!gliding || m.dropTimer <= 0) {
+    for (const e of m.entities) { e.y = 0; e.gliding = false; e.airborne = false; }
+    m.phase = 'play';
+    m.zone.timer = ZONE_PHASES[0].wait;
+    m.events.push({ t: m.t, text: 'Landed. Loot up.', kind: 'neutral' });
+  }
+}
+
 export function countAlive(m) {
   let n = 0;
   for (const e of m.entities) if (e.alive) n++;
@@ -623,6 +667,10 @@ export function step(m, dt, input) {
   if (m.state !== 'playing') return m;
   dt = Math.min(dt, 0.05);
   m.t += dt;
+  if (m.phase === 'drop') {
+    updateDrop(m, dt, input);
+    return m;
+  }
   m.hitMarker = Math.max(0, m.hitMarker - dt);
   m.shake = Math.max(0, m.shake - dt * 2.2);
   updateZone(m, dt);
@@ -646,6 +694,7 @@ export function step(m, dt, input) {
       if (e.y <= 0) { e.y = 0; e.vy = 0; e.airborne = false; }
     }
     const useInput = e.isPlayer && !m.playerAuto && input;
+    if (e.gliding) continue;
     if (useInput) {
       let mx = input.moveX || 0, mz = input.moveZ || 0;
       const len = Math.hypot(mx, mz);
