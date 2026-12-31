@@ -11,6 +11,16 @@ export const WEAPONS = {
   rifle: { id: 'rifle', name: 'Rifle', dmg: 28, rate: 0.12, mag: 30, reserve: 120, range: 30, spread: 0.014, pellets: 1, auto: true, reload: 1.9, color: 0xef476f },
 };
 export const WEAPON_IDS = ['pistol', 'smg', 'shotgun', 'rifle'];
+export const RARITY = ['white', 'blue', 'gold'];
+export const RARITY_DMG = [1, 1.1, 1.21];
+export const RARITY_MAG = [1, 1.25, 1.5];
+
+export function weaponMag(id, rarity) {
+  return Math.round(WEAPONS[id].mag * RARITY_MAG[rarity || 0]);
+}
+export function weaponDmg(id, rarity) {
+  return WEAPONS[id].dmg * RARITY_DMG[rarity || 0];
+}
 
 const ZONE_PHASES = [
   { wait: 60, shrink: 30, r: 120, dmg: 1 },
@@ -159,7 +169,7 @@ function makeEntity(m, opts) {
     id: m.nextId++, isPlayer: !!opts.isPlayer, name: opts.name,
     x: opts.x, z: opts.z, y: 0, vy: 0, airborne: false, stance: 'stand', yaw: m.rand() * TAU, pitch: 0,
     hp: 100, maxHp: 100, armor: 0, alive: true, kills: 0,
-    weapon: 'pistol', mag: WEAPONS.pistol.mag, reserve: 30, meds: 0,
+    weapon: 'pistol', weaponRarity: 0, mag: WEAPONS.pistol.mag, reserve: 30, meds: 0,
     fireCd: 0, reloadT: 0, healCd: 0, lastHitT: -99, hitBy: 0,
     ai: { think: 0, target: null, goal: null, skill: 0.45 + m.rand() * 0.5, strafe: m.rand() < 0.5 ? 1 : -1, probeT: 0 },
   };
@@ -193,11 +203,17 @@ function spawnAll(m, botCount) {
     const s = freeSpot(m, 12, 2);
     const roll = m.rand();
     let kind, weapon;
-    if (roll < 0.34) { kind = 'weapon'; weapon = WEAPON_IDS[Math.floor(m.rand() * WEAPON_IDS.length)]; }
+    let rarity = 0;
+    if (roll < 0.34) {
+      kind = 'weapon';
+      weapon = WEAPON_IDS[Math.floor(m.rand() * WEAPON_IDS.length)];
+      const r2 = m.rand();
+      rarity = r2 < 0.55 ? 0 : r2 < 0.85 ? 1 : 2;
+    }
     else if (roll < 0.58) kind = 'ammo';
     else if (roll < 0.8) kind = 'medkit';
     else kind = 'armor';
-    m.loot.push({ id: m.nextId++, x: s.x, z: s.z, kind, weapon, taken: false, bob: m.rand() * TAU });
+    m.loot.push({ id: m.nextId++, x: s.x, z: s.z, kind, weapon, rarity, taken: false, bob: m.rand() * TAU });
   }
 }
 
@@ -217,6 +233,19 @@ export function createMatch(opts = {}) {
   };
   genWorld(m);
   spawnAll(m, opts.bots === undefined ? 14 : opts.bots);
+  if (opts.revengeName) {
+    const target = m.entities.find((e) => !e.isPlayer);
+    if (target) {
+      target.name = opts.revengeName;
+      target.revenge = true;
+      target.weapon = 'rifle';
+      target.weaponRarity = 2;
+      target.mag = weaponMag('rifle', 2);
+      target.reserve = 120;
+      m.revengeId = target.id;
+      m.revengeName = opts.revengeName;
+    }
+  }
   initZone(m);
   return m;
 }
@@ -345,11 +374,20 @@ function applyDamage(m, target, amount, shooter) {
     if (shooter && shooter !== target) { shooter.kills++; shooter.ai.restUntil = m.t + 3 + m.rand() * 4; }
     // drop the good stuff
     if (target.weapon !== 'pistol' && m.rand() < 0.9) {
-      m.loot.push({ id: m.nextId++, x: target.x, z: target.z, kind: 'weapon', weapon: target.weapon, taken: false, bob: 0 });
+      m.loot.push({ id: m.nextId++, x: target.x, z: target.z, kind: 'weapon', weapon: target.weapon, rarity: target.weaponRarity || 0, taken: false, bob: 0 });
     }
     if (m.rand() < 0.45) m.loot.push({ id: m.nextId++, x: target.x + 1.5, z: target.z + 1.5, kind: 'ammo', taken: false, bob: 0 });
+    if (shooter && shooter.revenge && target.isPlayer) {
+      m.events.push({ t: m.t, text: 'Your killer got you again', kind: 'bad' });
+    }
+    if (target.revenge && shooter && shooter.isPlayer) {
+      shooter.hp = shooter.maxHp;
+      m.events.push({ t: m.t, text: `Revenge on ${target.name} - healed to full`, kind: 'good' });
+      m.revengeDone = true;
+    }
     if (target.isPlayer) {
       m.playerDead = true;
+      m.playerKiller = shooter && !shooter.isPlayer ? shooter.name : null;
       m.playerRank = countAlive(m) + 1;
       m.events.push({ t: m.t, text: shooter ? `${shooter.name} knocked you out` : 'The zone took you', kind: 'bad' });
     } else {
@@ -360,7 +398,7 @@ function applyDamage(m, target, amount, shooter) {
 
 function startReload(e) {
   const w = WEAPONS[e.weapon];
-  if (e.reloadT > 0 || e.mag >= w.mag || e.reserve <= 0) return;
+  if (e.reloadT > 0 || e.mag >= weaponMag(e.weapon, e.weaponRarity) || e.reserve <= 0) return;
   e.reloadT = w.reload;
 }
 
@@ -404,7 +442,7 @@ function shoot(m, e, aimAssist) {
     m.bullets.push({ x1: e.x + dx * 0.8, z1: e.z + dz * 0.8, x2: ex, z2: ez, t: 0, life: 0.07, color: w.color, mine: e.isPlayer });
     if (hitE) {
       const falloff = w.id === 'shotgun' ? clamp(1.15 - hitT / w.range, 0.35, 1) : 1;
-      applyDamage(m, hitE, w.dmg * falloff, e);
+      applyDamage(m, hitE, weaponDmg(e.weapon, e.weaponRarity) * falloff, e);
       if (e.isPlayer) m.hitMarker = 0.14;
     }
   }
@@ -541,8 +579,13 @@ function pickLoot(m, e) {
     if (it.kind === 'weapon') {
       const cur = WEAPONS[e.weapon];
       const nw = WEAPONS[it.weapon];
-      if (nw.dmg * (nw.pellets || 1) / nw.rate < cur.dmg * (cur.pellets || 1) / cur.rate) continue;
-      e.weapon = it.weapon; e.mag = nw.mag; e.reserve = Math.max(e.reserve, nw.reserve);
+      const nextScore = weaponDmg(it.weapon, it.rarity) * (nw.pellets || 1) / nw.rate;
+      const curScore = weaponDmg(e.weapon, e.weaponRarity) * (cur.pellets || 1) / cur.rate;
+      if (nextScore < curScore) continue;
+      e.weapon = it.weapon;
+      e.weaponRarity = it.rarity || 0;
+      e.mag = weaponMag(it.weapon, it.rarity);
+      e.reserve = Math.max(e.reserve, nw.reserve);
       it.taken = true;
     } else if (it.kind === 'ammo') {
       e.reserve += 45; it.taken = true;
@@ -592,7 +635,7 @@ export function step(m, dt, input) {
       e.reloadT -= dt;
       if (e.reloadT <= 0) {
         const w = WEAPONS[e.weapon];
-        const need = w.mag - e.mag;
+        const need = weaponMag(e.weapon, e.weaponRarity) - e.mag;
         const take = Math.min(need, e.reserve);
         e.mag += take; e.reserve -= take;
       }

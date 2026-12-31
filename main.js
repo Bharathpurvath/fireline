@@ -1,9 +1,9 @@
-import * as THREE from './three.module.min.js?v=17';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=17';
-import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=17';
-import { GLTFLoader } from './GLTFLoader.js?v=17';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=17';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=17';
+import * as THREE from './three.module.min.js?v=18';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt } from './sim.js?v=18';
+import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=18';
+import { GLTFLoader } from './GLTFLoader.js?v=18';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=18';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=18';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -16,7 +16,9 @@ const ui = {
   start: el('start'), end: el('end'), endtitle: el('endtitle'), endstats: el('endstats'),
   play: el('playbtn'), again: el('againbtn'), keyhint: el('keyhint'), loading: el('loading'),
   whoami: el('whoami'), google: el('googlebtn'), note: el('authnote'), career: el('careerstats'),
+  minimap: el('minimap'), areaname: el('areaname'),
 };
+const mapCtx = ui.minimap ? ui.minimap.getContext('2d') : null;
 
 let profile = loadProfile();
 
@@ -391,6 +393,12 @@ function buildChars(m) {
       death: actions.Death_A ? 'Death_A' : 'Death_B',
     };
     const gun = makeGun(root);
+    if (e.revenge) {
+      const marker = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 4), new THREE.MeshBasicMaterial({ color: 0xff2d55 }));
+      marker.position.set(0, 2.35, 0);
+      marker.rotation.x = Math.PI;
+      root.add(marker);
+    }
     scene.add(root);
     chars.push({
       e, root, mixer, actions, gun, cur: 'Idle', punchUntil: 0, deathAt: -1,
@@ -465,7 +473,7 @@ function syncChars(m, alpha, dt) {
 }
 
 function lootColor(it) {
-  if (it.kind === 'weapon') return 0xffcf4d;
+  if (it.kind === 'weapon') return [0xdfe6ee, 0x62b6ff, 0xffcf4d][it.rarity || 0];
   if (it.kind === 'ammo') return 0x62b6ff;
   if (it.kind === 'medkit') return 0x53e08a;
   return 0xb07cff;
@@ -672,7 +680,11 @@ function sfxTone(freq, dur, gain = 0.06, type = 'square') {
 // ---------------------------------------------------------------- match lifecycle
 function newMatch() {
   clearScene();
-  match = createMatch({ seed: (Date.now() ^ (Math.random() * 1e6)) >>> 0, bots: 14 });
+  match = createMatch({
+    seed: (Date.now() ^ (Math.random() * 1e6)) >>> 0,
+    bots: 14,
+    revengeName: profile.lastKiller || null,
+  });
   buildProps(match);
   look.yaw = match.player.yaw;
   look.pitch = -0.08;
@@ -696,6 +708,9 @@ function showEnd() {
   const r = match.result || { win: match.player.alive, rank: match.playerRank || 1, kills: match.player.kills, time: match.t };
   const total = match.entities.length;
   recordMatch(profile, r, total);
+  if (r.win || match.revengeDone) profile.lastKiller = null;
+  else if (match.playerKiller) profile.lastKiller = match.playerKiller;
+  saveProfile(profile);
   paintCareer();
   ui.endtitle.textContent = r.win ? 'BOOYAH!' : 'KNOCKED OUT';
   ui.endtitle.className = r.win ? 'win' : 'lose';
@@ -787,8 +802,8 @@ function syncWorld(m, alpha, dt = 0.016) {
 
   // zone
   const z = m.zone;
-  zoneWall.position.set(z.cx, 22, z.cz);
-  zoneWall.scale.set(z.r, 44, z.r);
+  zoneWall.position.set(z.cx, 7, z.cz);
+  zoneWall.scale.set(z.r, 14, z.r);
   zoneRing.position.set(z.cx, 0.08, z.cz);
   zoneRing.scale.set(z.r, z.r, 1);
   if (z.mode === 'shrink') {
@@ -870,7 +885,9 @@ function updateHud(m) {
   ui.ap.style.width = Math.max(0, Math.round(m.player.armor)) + '%';
   ui.hpnum.textContent = `${hp} HP · ${Math.round(m.player.armor)} armour · ${m.player.meds} med`;
   const w = WEAPONS[m.player.weapon];
-  ui.wname.textContent = w.name;
+  const rar = RARITY[m.player.weaponRarity || 0];
+  ui.wname.textContent = rar === 'white' ? w.name : `${rar} ${w.name}`;
+  ui.wname.style.color = m.player.weaponRarity === 2 ? '#ffcf4d' : m.player.weaponRarity === 1 ? '#8ecae6' : '';
   ui.wammo.innerHTML = `${m.player.mag} <small>/ ${m.player.reserve}</small>`;
   if (touchUI) {
     touchUI.medCount.textContent = m.player.meds;
@@ -885,9 +902,72 @@ function updateHud(m) {
     ui.feed.innerHTML = lastEvents.map((ev) => `<div class="feedline ${ev.kind || ''}">${ev.text.replace(/</g, '&lt;')}</div>`).join('');
   }
 
+  if (mapCtx) drawMinimap(m);
+  if (ui.areaname) {
+    const area = areaAt(m.player.x, m.player.z);
+    if (ui.areaname.textContent !== area) ui.areaname.textContent = area;
+  }
   const sinceHit = m.t - m.player.lastHitT;
   ui.vignette.style.opacity = sinceHit < 0.6 ? String(Math.max(0, 0.85 - sinceHit)) : '0';
   ui.hitmark.className = m.hitMarker > 0 ? 'on' : '';
+}
+
+// ---------------------------------------------------------------- minimap
+function drawMinimap(m) {
+  const size = ui.minimap.width;
+  const pad = 4;
+  const scale = (size - pad * 2) / WORLD;
+  const px = (x) => size / 2 + x * scale;
+  const g = mapCtx;
+  g.clearRect(0, 0, size, size);
+  g.fillStyle = 'rgba(30,44,34,0.85)';
+  g.fillRect(0, 0, size, size);
+  // areas
+  for (const a of AREAS) {
+    g.beginPath();
+    g.arc(px(a.x), px(a.z), Math.max(4, a.r * scale), 0, Math.PI * 2);
+    g.fillStyle = 'rgba(150,170,190,0.28)';
+    g.fill();
+  }
+  // zone
+  const z = m.zone;
+  g.beginPath();
+  g.arc(px(z.cx), px(z.cz), Math.max(1, z.r * scale), 0, Math.PI * 2);
+  g.strokeStyle = '#ff5577';
+  g.lineWidth = 1.5;
+  g.stroke();
+  if (z.mode === 'wait') {
+    g.beginPath();
+    g.arc(px(z.tx), px(z.tz), Math.max(1, z.tr * scale), 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(255,255,255,0.6)';
+    g.setLineDash([2, 3]);
+    g.stroke();
+    g.setLineDash([]);
+  }
+  // revenge target
+  if (m.revengeId) {
+    const rev = m.entities.find((e) => e.id === m.revengeId && e.alive);
+    if (rev) {
+      g.beginPath();
+      g.arc(px(rev.x), px(rev.z), 3, 0, Math.PI * 2);
+      g.fillStyle = '#ff2d55';
+      g.fill();
+    }
+  }
+  // player
+  const p = m.player;
+  const ang = Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw));
+  g.save();
+  g.translate(px(p.x), px(p.z));
+  g.rotate(-ang + Math.PI);
+  g.beginPath();
+  g.moveTo(0, -5);
+  g.lineTo(3.5, 4);
+  g.lineTo(-3.5, 4);
+  g.closePath();
+  g.fillStyle = '#2ec4f0';
+  g.fill();
+  g.restore();
 }
 
 // ---------------------------------------------------------------- loop
