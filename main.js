@@ -1,9 +1,9 @@
-import * as THREE from './three.module.min.js?v=14';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=14';
-import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=14';
-import { GLTFLoader } from './GLTFLoader.js?v=14';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=14';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=14';
+import * as THREE from './three.module.min.js?v=15';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=15';
+import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=15';
+import { GLTFLoader } from './GLTFLoader.js?v=15';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=15';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=15';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -308,12 +308,13 @@ function mergeBody(root) {
   const keep = [], drop = [];
   root.traverse((o) => {
     if (!o.isMesh && !o.isSkinnedMesh) return;
-    if (o.isSkinnedMesh && /Knight_|Cape|Helmet/i.test(o.name)) keep.push(o);
+    if (o.isSkinnedMesh && /Knight_/i.test(o.name)) keep.push(o);
+    else if (!o.isSkinnedMesh && /Knight_Helmet|Knight_Cape/i.test(o.name)) keep.push(o);
     else drop.push(o);
   });
   for (const m of drop) { if (m.parent) m.parent.remove(m); }
   if (keep.length < 2) return null;
-  const geos = keep.map((m) => {
+  const geos = keep.filter((m) => m.isSkinnedMesh).map((m) => {
     const g = m.geometry.clone();
     g.applyMatrix4(m.matrix);
     return g;
@@ -321,19 +322,21 @@ function mergeBody(root) {
   let merged = null;
   try { merged = mergeGeometries(geos, false); } catch (err) { merged = null; }
   if (!merged) return null;
-  const first = keep[0];
+  const first = keep.find((m) => m.isSkinnedMesh) || keep[0];
   const mesh = new THREE.SkinnedMesh(merged, first.material.clone());
   mesh.bindMode = first.bindMode;
   mesh.bind(first.skeleton, first.bindMatrix);
   mesh.frustumCulled = false;
   mesh.castShadow = true;
   first.parent.add(mesh);
-  for (const p of keep) { if (p.parent) p.parent.remove(p); }
+  for (const p of keep) { if (p.isSkinnedMesh && p.parent) p.parent.remove(p); }
   return mesh;
 }
 
 function makeGun(root) {
-  const hand = root.getObjectByName('handslot.r') || root.getObjectByName('hand.r') || null;
+  // three sanitises node names, so hand.r arrives as hand_r
+  const hand = root.getObjectByName('handslot_r') || root.getObjectByName('handslot.r') ||
+    root.getObjectByName('hand_r') || root.getObjectByName('hand.r') || null;
   const gun = new THREE.Mesh(gunGeo, gunMat);
   gun.castShadow = true;
   if (hand) {
@@ -341,9 +344,13 @@ function makeGun(root) {
     hand.getWorldScale(ws);
     const k = ws.x > 0 ? 1 / ws.x : 1;
     gun.scale.setScalar(k);
-    gun.position.set(0, 0, 0.05 * k);
-    gun.rotation.x = Math.PI / 2;
+    gun.position.set(0, 0.02 * k, 0.08 * k);
+    gun.rotation.set(Math.PI / 2, 0, 0);
     hand.add(gun);
+  } else {
+    // no hand bone found: keep the character visibly armed anyway
+    gun.position.set(0.28, 1.05, 0.42);
+    root.add(gun);
   }
   return gun;
 }
