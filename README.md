@@ -18,6 +18,9 @@ Open the GitHub Pages link for this repo on a phone or a laptop:
 | `index.html` | Shell, HUD, start and end screens |
 | `sim.js` | The whole simulation: world generation, zone, movement, hitscan combat, bot AI. No Three.js, no DOM, so it runs in node for tests |
 | `main.js` | Rendering (Three.js scene, instanced meshes, camera), input, HUD wiring, fixed-timestep loop |
+| `auth.js` | Guest-first identity. A guest needs no account; Google sign-in is a seam that stays off until a Firebase config is dropped in |
+| `robot.glb` | The character model, with its animations |
+| `GLTFLoader.js`, `SkeletonUtils.js`, `BufferGeometryUtils.js` | Three.js r160 addons, vendored and rewired to the local engine file |
 | `three.module.min.js` | Three.js r160, vendored so the game has no external dependency |
 
 The simulation runs on a fixed 30 Hz tick and the renderer interpolates between ticks. Bots use a pure-JS loop in `sim.js`, so a whole match can be played headlessly (`node tools/sim-test.mjs`) without a browser.
@@ -25,10 +28,12 @@ The simulation runs on a fixed 30 Hz tick and the renderer interpolates between 
 ## What is not here yet
 
 - Real multiplayer. Everything is local and single-player.
-- Accounts and leaderboards.
+- Google sign-in. Guest play works offline and keeps progress on the device; the Google provider is wired behind a config that has not been switched on yet.
 - Art: characters are capsules, props are instanced boxes and cones.
 - Sound is synthesised in the browser with the Web Audio API, no samples.
 
-## Licence
+## Credits and licence
 
-Code: MIT. Three.js: MIT.
+- Code: MIT.
+- Three.js r160 and its addons: MIT.
+- Character model `robot.glb`: "RobotExpressive" by Tomas Laulhe (Quaternius), modified by Don McCurdy, released under CC0 1.0. The pack's own licence note is kept in `robot-LICENSE.md`. CC0 asks for no attribution; it is credited here anyway.

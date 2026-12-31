@@ -1,6 +1,8 @@
-import * as THREE from './three.module.min.js?v=10';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=10';
-import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=10';
+import * as THREE from './three.module.min.js?v=11';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=11';
+import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=11';
+import { GLTFLoader } from './GLTFLoader.js?v=11';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=11';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -137,7 +139,9 @@ const UP = new THREE.Vector3(0, 1, 0);
 const col = new THREE.Color();
 
 let obstaclesMesh = null, treesTrunk = null, treesLeaf = null, lootMesh = null, bushMesh = null, rockMesh = null;
-let bodyMesh = null, headMesh = null, gunMesh = null, shadowMesh = null;
+let shadowMesh = null, ringMesh = null;
+let charTemplate = null;
+const chars = [];
 let zoneWall = null, zoneRing = null, nextRing = null, tracerLines = null;
 const MAX_TRACERS = 220;
 
@@ -204,19 +208,17 @@ function buildProps(m) {
   if (lootMesh.instanceColor) lootMesh.instanceColor.needsUpdate = true;
   scene.add(lootMesh);
 
-  // characters
+  // ground markers: shadow blob + team ring under every player
   const n = m.entities.length;
-  bodyMesh = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.42, 0.9, 3, 8), matWhite(), n);
-  headMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 8, 6), new THREE.MeshLambertMaterial({ color: 0xe8c9a8 }), n);
-  gunMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.13, 0.13, 0.9), new THREE.MeshLambertMaterial({ color: 0x2b2f36 }), n);
-  shadowMesh = new THREE.InstancedMesh(new THREE.CircleGeometry(0.62, 10), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false }), n);
-  m.entities.forEach((e, i) => bodyMesh.setColorAt(i, col.setHex(e.isPlayer ? 0x2ec4f0 : 0xd6534b)));
-  if (bodyMesh.instanceColor) bodyMesh.instanceColor.needsUpdate = true;
-  for (const mesh of [bodyMesh, headMesh, gunMesh, shadowMesh]) {
+  shadowMesh = new THREE.InstancedMesh(new THREE.CircleGeometry(0.62, 10), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24, depthWrite: false }), n);
+  ringMesh = new THREE.InstancedMesh(new THREE.RingGeometry(0.62, 0.74, 18), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }), n);
+  m.entities.forEach((e, i) => ringMesh.setColorAt(i, col.setHex(e.isPlayer ? 0x2ec4f0 : 0xff4d5e)));
+  if (ringMesh.instanceColor) ringMesh.instanceColor.needsUpdate = true;
+  for (const mesh of [shadowMesh, ringMesh]) {
     mesh.frustumCulled = false;
     scene.add(mesh);
   }
-  bodyMesh.castShadow = true; headMesh.castShadow = true; gunMesh.castShadow = true;
+  buildChars(m);
 
   // zone
   const wallCanvas = document.createElement('canvas');
@@ -265,6 +267,131 @@ function buildProps(m) {
   scene.add(tracerLines);
 }
 
+// ---------------------------------------------------------------- characters
+const gunGeo = new THREE.BoxGeometry(0.16, 0.16, 0.95);
+const gunMat = new THREE.MeshLambertMaterial({ color: 0x24282e });
+
+function loadCharacterModel() {
+  return new Promise((resolve) => {
+    const loader = new GLTFLoader();
+    loader.load('./robot.glb', (gltf) => {
+      const box = new THREE.Box3().setFromObject(gltf.scene);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      charTemplate = {
+        scene: gltf.scene,
+        animations: gltf.animations,
+        scale: 1.9 / (size.y || 1),
+        footOffset: -box.min.y * (1.9 / (size.y || 1)),
+      };
+      resolve(true);
+    }, undefined, (err) => {
+      console.warn('character model failed to load, falling back to markers only', err);
+      resolve(false);
+    });
+  });
+}
+
+function makeGun(root) {
+  const hand = root.getObjectByName('Hand.R') || root.getObjectByName('Hand_L') || null;
+  const gun = new THREE.Mesh(gunGeo, gunMat);
+  gun.castShadow = true;
+  if (hand) {
+    const ws = new THREE.Vector3();
+    hand.getWorldScale(ws);
+    const k = ws.x > 0 ? 1 / ws.x : 1;
+    gun.scale.setScalar(k);
+    gun.position.set(0, 0, 0.05 * k);
+    gun.rotation.x = Math.PI / 2;
+    hand.add(gun);
+  }
+  return gun;
+}
+
+function clearChars() {
+  for (const c of chars) {
+    if (c.mixer) c.mixer.stopAllAction();
+    scene.remove(c.root);
+  }
+  chars.length = 0;
+}
+
+function buildChars(m) {
+  clearChars();
+  if (!charTemplate) return;
+  for (const e of m.entities) {
+    const root = cloneSkeleton(charTemplate.scene);
+    root.scale.setScalar(charTemplate.scale);
+    root.traverse((o) => {
+      if (o.isMesh || o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; }
+    });
+    const mixer = new THREE.AnimationMixer(root);
+    const actions = {};
+    for (const clip of charTemplate.animations) actions[clip.name] = mixer.clipAction(clip);
+    if (actions.Idle) actions.Idle.play();
+    const gun = makeGun(root);
+    scene.add(root);
+    chars.push({
+      e, root, mixer, actions, gun, cur: 'Idle', punchUntil: 0, deathAt: -1,
+      lastX: e.x, lastZ: e.z, speed: 0,
+    });
+  }
+}
+
+function setAction(c, name, once) {
+  if (c.cur === name || !c.actions[name]) return;
+  const prev = c.actions[c.cur];
+  const next = c.actions[name];
+  next.reset();
+  next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+  next.clampWhenFinished = !!once;
+  next.fadeIn(0.12).play();
+  if (prev && prev !== next) prev.fadeOut(0.12);
+  c.cur = name;
+}
+
+function syncChars(m, alpha, dt) {
+  const now = performance.now();
+  for (const c of chars) {
+    const e = c.e;
+    const x = lerp(e.px ?? e.x, e.x, alpha);
+    const z = lerp(e.pz ?? e.z, e.z, alpha);
+    const yaw = lerpAngle(e.pyaw ?? e.yaw, e.yaw, alpha);
+    const moved = Math.hypot(x - c.lastX, z - c.lastZ);
+    c.speed = dt > 0 ? moved / dt : 0;
+    c.lastX = x; c.lastZ = z;
+    c.root.position.set(x, 0, z);
+    c.root.rotation.y = yaw;
+
+    if (!e.alive) {
+      if (c.deathAt < 0) {
+        c.deathAt = now;
+        setAction(c, 'Death', true);
+        if (c.gun) c.gun.visible = false;
+      }
+      c.root.visible = now - c.deathAt < 3500;
+      c.root.position.y = 0;
+    } else {
+      c.root.visible = true;
+      if (c.gun) c.gun.visible = true;
+      if (e.fireCd > 0.02 && c.cur !== 'Punch') {
+        c.punchUntil = now + 220;
+        setAction(c, 'Punch', true);
+      }
+      if (now > c.punchUntil) {
+        if (c.speed > 0.7) {
+          setAction(c, 'Running', false);
+          const a = c.actions.Running;
+          if (a) a.timeScale = Math.max(0.75, Math.min(1.7, c.speed / 5.4));
+        } else {
+          setAction(c, 'Idle', false);
+        }
+      }
+    }
+    c.mixer.update(dt);
+  }
+}
+
 function lootColor(it) {
   if (it.kind === 'weapon') return 0xffcf4d;
   if (it.kind === 'ammo') return 0x62b6ff;
@@ -273,7 +400,8 @@ function lootColor(it) {
 }
 
 function clearScene() {
-  for (const obj of [obstaclesMesh, treesTrunk, treesLeaf, lootMesh, bodyMesh, headMesh, gunMesh, shadowMesh, zoneWall, zoneRing, nextRing, tracerLines, bushMesh, rockMesh]) {
+  clearChars();
+  for (const obj of [obstaclesMesh, treesTrunk, treesLeaf, lootMesh, shadowMesh, ringMesh, zoneWall, zoneRing, nextRing, tracerLines, bushMesh, rockMesh]) {
     if (obj) { scene.remove(obj); if (obj.geometry !== boxGeo) obj.geometry.dispose(); }
   }
 }
@@ -539,32 +667,23 @@ function lerpAngle(a, b, t) {
   return a + d * t;
 }
 
-function syncWorld(m, alpha) {
-  // characters
+function syncWorld(m, alpha, dt = 0.016) {
+  // ground markers under each player
+  const flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
   m.entities.forEach((e, i) => {
     const vis = e.alive ? 1 : 0;
     const x = lerp(e.px ?? e.x, e.x, alpha);
     const z = lerp(e.pz ?? e.z, e.z, alpha);
-    const yaw = lerpAngle(e.pyaw ?? e.yaw, e.yaw, alpha);
-    tmpQ.setFromAxisAngle(UP, yaw);
-    tmpV.set(x, 0.95, z); tmpS.set(vis, vis, vis);
-    tmpMat.compose(tmpV, tmpQ, tmpS);
-    bodyMesh.setMatrixAt(i, tmpMat);
-    tmpV.set(x, 1.85, z); tmpS.set(vis, vis, vis);
-    tmpMat.compose(tmpV, tmpQ, tmpS);
-    headMesh.setMatrixAt(i, tmpMat);
-    tmpV.set(x + Math.sin(yaw) * 0.55, 1.15, z + Math.cos(yaw) * 0.55); tmpS.set(vis, vis, vis);
-    tmpMat.compose(tmpV, tmpQ, tmpS);
-    gunMesh.setMatrixAt(i, tmpMat);
-    tmpQ.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
-    tmpV.set(x, 0.06, z); tmpS.set(vis, vis, vis);
-    tmpMat.compose(tmpV, tmpQ, tmpS);
+    tmpV.set(x, 0.05, z); tmpS.set(vis, vis, vis);
+    tmpMat.compose(tmpV, flat, tmpS);
     shadowMesh.setMatrixAt(i, tmpMat);
+    tmpV.set(x, 0.08, z);
+    tmpMat.compose(tmpV, flat, tmpS);
+    ringMesh.setMatrixAt(i, tmpMat);
   });
-  bodyMesh.instanceMatrix.needsUpdate = true;
-  headMesh.instanceMatrix.needsUpdate = true;
-  gunMesh.instanceMatrix.needsUpdate = true;
   shadowMesh.instanceMatrix.needsUpdate = true;
+  ringMesh.instanceMatrix.needsUpdate = true;
+  syncChars(m, alpha, dt);
 
   // loot
   m.loot.forEach((it, i) => {
@@ -718,7 +837,7 @@ function frame(now) {
     while (acc >= TICK && guard < 5) { tickOnce(); acc -= TICK; guard++; }
     if (guard >= 5) acc = 0;
     const alpha = Math.min(1, acc / TICK);
-    syncWorld(match, alpha);
+    syncWorld(match, alpha, dt);
     updateCamera(match, dt, alpha);
     updateHud(match);
     skyDome.position.copy(camera.position);
@@ -733,7 +852,7 @@ function frame(now) {
       renderer.setPixelRatio(1);
     }
   } else if (match) {
-    syncWorld(match, 1);
+    syncWorld(match, 1, 0);
     updateCamera(match, dt, 1);
     renderer.render(scene, camera);
   }
@@ -789,5 +908,9 @@ window.__fireline = {
 resize();
 paintProfile();
 paintCareer();
-ui.loading.style.display = 'none';
+loadCharacterModel().then((ok) => {
+  if (!ok) console.warn('running without character models');
+  ui.loading.style.display = 'none';
+  ui.play.disabled = false;
+});
 requestAnimationFrame((t) => { last = t; frame(t); });
