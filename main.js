@@ -1,8 +1,9 @@
-import * as THREE from './three.module.min.js?v=12';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=12';
-import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=12';
-import { GLTFLoader } from './GLTFLoader.js?v=12';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=12';
+import * as THREE from './three.module.min.js?v=13';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=13';
+import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=13';
+import { GLTFLoader } from './GLTFLoader.js?v=13';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=13';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=13';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -274,12 +275,8 @@ const gunMat = new THREE.MeshLambertMaterial({ color: 0x24282e });
 function loadCharacterModel() {
   return new Promise((resolve) => {
     const loader = new GLTFLoader();
-    loader.load('./robot.glb', (gltf) => {
-      const box = new THREE.Box3().setFromObject(gltf.scene);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      // this rig's skeleton is ~2.3 units tall in its own space; the skinned mesh
-      // bounding box is inflated by its bind matrices, so measure bones instead
+    loader.load('./knight.glb', (gltf) => {
+      // measure the rig from its bones: skinned mesh bounding boxes lie about scale
       let minY = 1e9, maxY = -1e9;
       gltf.scene.traverse((o) => {
         if (o.isBone) {
@@ -304,8 +301,37 @@ function loadCharacterModel() {
   });
 }
 
+// one draw call per character: merge the body parts, throw away the sword and shields
+function mergeBody(root) {
+  const keep = [], drop = [];
+  root.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    if (/Knight_|Cape|Helmet/i.test(o.name)) keep.push(o);
+    else drop.push(o);
+  });
+  for (const m of drop) { if (m.parent) m.parent.remove(m); }
+  if (keep.length < 2) return null;
+  const geos = keep.map((m) => {
+    const g = m.geometry.clone();
+    g.applyMatrix4(m.matrix);
+    return g;
+  });
+  let merged = null;
+  try { merged = mergeGeometries(geos, false); } catch (err) { merged = null; }
+  if (!merged) return null;
+  const first = keep[0];
+  const mesh = new THREE.SkinnedMesh(merged, first.material.clone());
+  mesh.bindMode = first.bindMode;
+  mesh.bind(first.skeleton, first.bindMatrix);
+  mesh.frustumCulled = false;
+  mesh.castShadow = true;
+  first.parent.add(mesh);
+  for (const p of keep) { if (p.parent) p.parent.remove(p); }
+  return mesh;
+}
+
 function makeGun(root) {
-  const hand = root.getObjectByName('Hand.R') || root.getObjectByName('Hand_L') || null;
+  const hand = root.getObjectByName('handslot.r') || root.getObjectByName('hand.r') || null;
   const gun = new THREE.Mesh(gunGeo, gunMat);
   gun.castShadow = true;
   if (hand) {
@@ -338,10 +364,23 @@ function buildChars(m) {
     root.traverse((o) => {
       if (o.isMesh || o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; }
     });
+    const body = mergeBody(root);
+    if (body) {
+      const tint = e.isPlayer ? 0xffffff : [0xf0d3c8, 0xdfe4f2, 0xe9dcc4, 0xd9e8dc][e.id % 4];
+      body.material.color.setHex(tint);
+    }
     const mixer = new THREE.AnimationMixer(root);
     const actions = {};
     for (const clip of charTemplate.animations) actions[clip.name] = mixer.clipAction(clip);
     if (actions.Idle) actions.Idle.play();
+    charTemplate.clips = {
+      idle: actions.Idle ? 'Idle' : 'Unarmed_Idle',
+      run: actions.Running_A ? 'Running_A' : 'Walking_A',
+      jump: actions.Jump_Full_Short ? 'Jump_Full_Short' : 'Jump_Idle',
+      fire: actions['1H_Ranged_Shoot'] ? '1H_Ranged_Shoot' : 'Unarmed_Melee_Attack_Punch_A',
+      prone: actions.Lie_Idle ? 'Lie_Idle' : 'Sit_Floor_Idle',
+      death: actions.Death_A ? 'Death_A' : 'Death_B',
+    };
     const gun = makeGun(root);
     scene.add(root);
     chars.push({
@@ -375,15 +414,15 @@ function syncChars(m, alpha, dt) {
     c.lastX = x; c.lastZ = z;
     const stance = e.stance || 'stand';
     const air = e.y || 0;
-    const drop = stance === 'crouch' ? -0.28 : stance === 'prone' ? -1.05 : 0;
-    const lean = stance === 'prone' ? -1.35 : stance === 'crouch' ? 0.18 : 0;
+    const drop = stance === 'crouch' ? -0.34 : 0;
+    const lean = stance === 'crouch' ? 0.14 : 0;
     c.root.position.set(x, air + drop, z);
     c.root.rotation.set(lean, yaw, 0);
 
     if (!e.alive) {
       if (c.deathAt < 0) {
         c.deathAt = now;
-        setAction(c, 'Death', true);
+        setAction(c, charTemplate.clips.death, true);
         if (c.gun) c.gun.visible = false;
       }
       c.root.visible = now - c.deathAt < 3500;
@@ -391,22 +430,24 @@ function syncChars(m, alpha, dt) {
     } else {
       c.root.visible = true;
       if (c.gun) c.gun.visible = true;
-      if (e.fireCd > 0.02 && c.cur !== 'Punch') {
+      if (e.fireCd > 0.02 && c.cur !== charTemplate.clips.fire) {
         c.punchUntil = now + 220;
-        setAction(c, 'Punch', true);
+        setAction(c, charTemplate.clips.fire, true);
       }
       if (e.airborne && c.cur !== 'Punch') {
-        setAction(c, 'Jump', true);
+        setAction(c, charTemplate.clips.jump, true);
         c.punchUntil = now + 120;
+      } else if (stance === 'prone') {
+        setAction(c, charTemplate.clips.prone, false);
       } else if (now > c.punchUntil) {
-        if (c.speed > 0.7 && stance !== 'prone') {
-          setAction(c, 'Running', false);
-          const a = c.actions.Running;
-          if (a) a.timeScale = Math.max(0.75, Math.min(1.7, c.speed / 5.4));
+        if (c.speed > 0.7) {
+          setAction(c, charTemplate.clips.run, false);
+          const a = c.actions[charTemplate.clips.run];
+          if (a) a.timeScale = Math.max(0.8, Math.min(1.7, c.speed / 5.4));
         } else {
-          setAction(c, 'Idle', false);
-          const a = c.actions.Idle;
-          if (a) a.timeScale = stance === 'prone' ? 0.35 : stance === 'crouch' ? 0.7 : 1;
+          setAction(c, charTemplate.clips.idle, false);
+          const a = c.actions[charTemplate.clips.idle];
+          if (a) a.timeScale = stance === 'crouch' ? 0.75 : 1;
         }
       }
     }
@@ -771,14 +812,14 @@ function updateCamera(m, dt, alpha) {
   const p = m.player;
   const px = lerp(p.px ?? p.x, p.x, alpha);
   const pz = lerp(p.pz ?? p.z, p.z, alpha);
-  const targetY = portrait2() ? 2.05 : 1.75;
+  const targetY = portrait2() ? 1.95 : 1.7;
   const portrait = camera.aspect < 0.95;
-  const dist = portrait ? 6.3 : 4.9;
+  const dist = portrait ? 7.4 : 6.6;
   const cy = Math.cos(look.pitch), sy = Math.sin(look.pitch);
   const fx = Math.sin(look.yaw) * cy, fz = Math.cos(look.yaw) * cy, fy = sy;
   const tx = px, ty = targetY, tz = pz;
   const rx = Math.cos(look.yaw), rz = -Math.sin(look.yaw);
-  let desired = new THREE.Vector3(tx - fx * dist + rx * 0.75, ty - fy * dist + 1.15, tz - fz * dist + rz * 0.75);
+  let desired = new THREE.Vector3(tx - fx * dist + rx * 0.85, ty - fy * dist + 1.35, tz - fz * dist + rz * 0.85);
   // pull the camera in if a wall is in the way
   const dx = desired.x - tx, dy = desired.y - ty, dz = desired.z - tz;
   const len = Math.hypot(dx, dy, dz) || 1;

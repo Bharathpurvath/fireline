@@ -19,7 +19,7 @@ Open the GitHub Pages link for this repo on a phone or a laptop:
 | `sim.js` | The whole simulation: world generation, zone, movement, hitscan combat, bot AI. No Three.js, no DOM, so it runs in node for tests |
 | `main.js` | Rendering (Three.js scene, instanced meshes, camera), input, HUD wiring, fixed-timestep loop |
 | `auth.js` | Guest-first identity. A guest needs no account; Google sign-in is a seam that stays off until a Firebase config is dropped in |
-| `robot.glb` | The character model, with its animations |
+| `knight.glb` | The character model, rigged, with its animation clips |
 | `GLTFLoader.js`, `SkeletonUtils.js`, `BufferGeometryUtils.js` | Three.js r160 addons, vendored and rewired to the local engine file |
 | `three.module.min.js` | Three.js r160, vendored so the game has no external dependency |
 
@@ -36,4 +36,4 @@ The simulation runs on a fixed 30 Hz tick and the renderer interpolates between 
 
 - Code: MIT.
 - Three.js r160 and its addons: MIT.
-- Character model `robot.glb`: "RobotExpressive" by Tomas Laulhe (Quaternius), modified by Don McCurdy, released under CC0 1.0. The pack's own licence note is kept in `robot-LICENSE.md`. CC0 asks for no attribution; it is credited here anyway.
+- Character model `knight.glb`: KayKit Adventurers Character Pack 1.0 by Kay Lousberg (kaylousberg.com), released under CC0 1.0. The pack's own licence text is kept in `kaykit-LICENSE.txt`. CC0 asks for no attribution; it is credited here anyway.
