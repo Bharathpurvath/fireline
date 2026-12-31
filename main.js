@@ -1,9 +1,9 @@
-import * as THREE from './three.module.min.js?v=15';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=15';
-import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=15';
-import { GLTFLoader } from './GLTFLoader.js?v=15';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=15';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=15';
+import * as THREE from './three.module.min.js?v=16';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=16';
+import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=16';
+import { GLTFLoader } from './GLTFLoader.js?v=16';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=16';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=16';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -335,8 +335,8 @@ function mergeBody(root) {
 
 function makeGun(root) {
   // three sanitises node names, so hand.r arrives as hand_r
-  const hand = root.getObjectByName('handslot_r') || root.getObjectByName('handslot.r') ||
-    root.getObjectByName('hand_r') || root.getObjectByName('hand.r') || null;
+  const hand = root.getObjectByName('handslotr') || root.getObjectByName('handslot_r') ||
+    root.getObjectByName('handr') || root.getObjectByName('hand_r') || null;
   const gun = new THREE.Mesh(gunGeo, gunMat);
   gun.castShadow = true;
   if (hand) {
