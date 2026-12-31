@@ -169,7 +169,7 @@ function makeEntity(m, opts) {
     id: m.nextId++, isPlayer: !!opts.isPlayer, name: opts.name,
     x: opts.x, z: opts.z, y: 0, vy: 0, airborne: false, stance: 'stand', yaw: m.rand() * TAU, pitch: 0,
     hp: 100, maxHp: 100, armor: 0, alive: true, kills: 0,
-    weapon: 'pistol', weaponRarity: 0, mag: WEAPONS.pistol.mag, reserve: 30, meds: 0,
+    weapon: 'pistol', weaponRarity: 0, mag: WEAPONS.pistol.mag, reserve: 30, meds: 0, gloo: 0,
     fireCd: 0, reloadT: 0, healCd: 0, lastHitT: -99, hitBy: 0,
     ai: { think: 0, target: null, goal: null, skill: 0.45 + m.rand() * 0.5, strafe: m.rand() < 0.5 ? 1 : -1, probeT: 0 },
   };
@@ -478,6 +478,28 @@ function moveEntity(m, e, dx, dz) {
   e.z = clamp(nz, -HALF + 1, HALF - 1);
 }
 
+export function deployGloo(m, e) {
+  if (!e || !e.alive || e.gloo <= 0) return false;
+  const fx = Math.sin(e.yaw), fz = Math.cos(e.yaw);
+  const cx = e.x + fx * 3.2, cz = e.z + fz * 3.2;
+  if (Math.abs(cx) > HALF - 2 || Math.abs(cz) > HALF - 2) return false;
+  if (blocked(m, cx, cz, 0.4)) return false;
+  const ang = e.yaw;
+  const w = 3.2, d = 0.7;
+  const box = {
+    x: cx, z: cz,
+    w: Math.abs(Math.cos(ang)) * w + Math.abs(Math.sin(ang)) * d,
+    d: Math.abs(Math.sin(ang)) * w + Math.abs(Math.cos(ang)) * d,
+    h: 2.3, kind: 'gloo',
+  };
+  m.obstacles.push(box);
+  if (!m.glooWalls) m.glooWalls = [];
+  m.glooWalls.push(box);
+  e.gloo--;
+  if (e.isPlayer) m.events.push({ t: m.t, text: 'Gloo wall up', kind: 'good' });
+  return true;
+}
+
 export function stanceSpeed(e) {
   if (e.stance === 'prone') return 1.5;
   if (e.stance === 'crouch') return 3.2;
@@ -579,6 +601,7 @@ function botControl(m, e, dt) {
   }
   if (e.mag === 0) startReload(e);
   if (e.hp < 55 && e.meds > 0) useMed(m, e);
+  if (e.gloo > 0 && e.hp < 60 && ai.target && m.rand() < 0.01) deployGloo(m, e);
   pickLoot(m, e);
 }
 
@@ -602,6 +625,9 @@ function pickLoot(m, e) {
     } else if (it.kind === 'medkit') {
       if (e.meds >= 3) continue;
       e.meds++; it.taken = true;
+    } else if (it.kind === 'gloo') {
+      if (e.gloo >= 3) continue;
+      e.gloo = Math.min(3, e.gloo + 1); it.taken = true;
     } else if (it.kind === 'armor') {
       if (e.armor >= 100) continue;
       e.armor = Math.min(100, e.armor + 50); it.taken = true;
@@ -708,6 +734,7 @@ export function step(m, dt, input) {
       if (typeof input.yaw === 'number') e.yaw = input.yaw;
       if (typeof input.pitch === 'number') e.pitch = input.pitch;
       if (input.reload) startReload(e);
+      if (input.gloo) deployGloo(m, e);
       if (input.heal) useMed(m, e);
       if (input.fire) shoot(m, e, input.aimAssist !== false);
       if (e.mag === 0) startReload(e);

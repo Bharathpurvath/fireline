@@ -1,9 +1,9 @@
-import * as THREE from './three.module.min.js?v=21';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt } from './sim.js?v=21';
-import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=21';
-import { GLTFLoader } from './GLTFLoader.js?v=21';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=21';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=21';
+import * as THREE from './three.module.min.js?v=22';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt } from './sim.js?v=22';
+import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=22';
+import { GLTFLoader } from './GLTFLoader.js?v=22';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=22';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=22';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -142,7 +142,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 const col = new THREE.Color();
 
 let obstaclesMesh = null, treesTrunk = null, treesLeaf = null, lootMesh = null, bushMesh = null, rockMesh = null;
-let shadowMesh = null, ringMesh = null;
+let shadowMesh = null, ringMesh = null, glooMesh = null;
+const MAX_GLOO = 14;
 let charTemplate = null;
 const chars = [];
 let zoneWall = null, zoneRing = null, nextRing = null, tracerLines = null;
@@ -490,12 +491,13 @@ function lootColor(it) {
   if (it.kind === 'weapon') return [0xdfe6ee, 0x62b6ff, 0xffcf4d][it.rarity || 0];
   if (it.kind === 'ammo') return 0x62b6ff;
   if (it.kind === 'medkit') return 0x53e08a;
+  if (it.kind === 'gloo') return 0xff7ab8;
   return 0xb07cff;
 }
 
 function clearScene() {
   clearChars();
-  for (const obj of [obstaclesMesh, treesTrunk, treesLeaf, lootMesh, shadowMesh, ringMesh, zoneWall, zoneRing, nextRing, tracerLines, bushMesh, rockMesh]) {
+  for (const obj of [obstaclesMesh, treesTrunk, treesLeaf, lootMesh, shadowMesh, ringMesh, glooMesh, zoneWall, zoneRing, nextRing, tracerLines, bushMesh, rockMesh]) {
     if (obj) { scene.remove(obj); if (obj.geometry !== boxGeo) obj.geometry.dispose(); }
   }
 }
@@ -511,7 +513,7 @@ const keys = Object.create(null);
 const touch = { stickId: null, stickX: 0, stickY: 0, originX: 0, originY: 0, fire: false, lookId: null, lastX: 0, lastY: 0 };
 let mouseFire = false;
 let wantReload = false, wantHeal = false;
-let wantJump = false, wantCrouch = false, wantProne = false, wantStand = false;
+let wantJump = false, wantCrouch = false, wantProne = false, wantStand = false, wantGloo = false;
 let prevBullets = 0;
 let frameAvg = 16, pixelRatioStep = 0;
 let ended = false;
@@ -531,6 +533,7 @@ function buildTouchUI() {
     <button id="medbtn" style="position:absolute;right:126px;bottom:calc(96px + var(--pad));width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#c9f7d8;font:800 11px/1.2 system-ui;letter-spacing:.06em;pointer-events:auto;touch-action:none;">MED<br><span id="medcount">0</span></button>
     <button id="reloadbtn" style="position:absolute;right:34px;bottom:calc(142px + var(--pad));width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#cfe6ff;font:800 11px/1.2 system-ui;letter-spacing:.06em;pointer-events:auto;touch-action:none;">RELOAD</button>
     <button id="jumpbtn" style="position:absolute;right:126px;bottom:calc(168px + var(--pad));width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#ffe6c9;font:800 11px/1.2 system-ui;letter-spacing:.06em;pointer-events:auto;touch-action:none;">JUMP</button>
+    <button id="gloobtn" style="position:absolute;right:126px;bottom:calc(242px + var(--pad));width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#ffc7e3;font:800 11px/1.2 system-ui;letter-spacing:.06em;pointer-events:auto;touch-action:none;">GLOO<br><span id="gloocount">0</span></button>
     <button id="stancebtn" style="position:absolute;right:34px;bottom:calc(214px + var(--pad));width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#d8ffd8;font:800 10px/1.2 system-ui;letter-spacing:.04em;pointer-events:auto;touch-action:none;">STAND</button>
   `;
   document.body.appendChild(wrap);
@@ -542,6 +545,8 @@ function buildTouchUI() {
     reload: wrap.querySelector('#reloadbtn'),
     jump: wrap.querySelector('#jumpbtn'),
     stance: wrap.querySelector('#stancebtn'),
+    gloo: wrap.querySelector('#gloobtn'),
+    glooCount: wrap.querySelector('#gloocount'),
     medCount: wrap.querySelector('#medcount'),
   };
 }
@@ -558,6 +563,7 @@ if (touchUI) {
   touchUI.med.addEventListener('pointerdown', (e) => { e.preventDefault(); wantHeal = true; });
   touchUI.reload.addEventListener('pointerdown', (e) => { e.preventDefault(); wantReload = true; });
   touchUI.jump.addEventListener('pointerdown', (e) => { e.preventDefault(); wantJump = true; });
+  touchUI.gloo.addEventListener('pointerdown', (e) => { e.preventDefault(); wantGloo = true; });
   touchUI.stance.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     const st = match && match.player ? match.player.stance : 'stand';
@@ -583,6 +589,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'c') wantCrouch = true;
   if (k === 'z') wantProne = true;
   if (k === 'x') wantStand = true;
+  if (k === 'g') wantGloo = true;
   if (k === ' ') { wantJump = true; e.preventDefault(); }
   if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
 });
@@ -801,6 +808,20 @@ function syncWorld(m, alpha, dt = 0.016) {
   });
   shadowMesh.instanceMatrix.needsUpdate = true;
   ringMesh.instanceMatrix.needsUpdate = true;
+  const walls = m.glooWalls || [];
+  for (let i = 0; i < MAX_GLOO; i++) {
+    const w = walls[i];
+    if (w) {
+      tmpV.set(w.x, w.h / 2, w.z);
+      tmpS.set(w.w, w.h, w.d);
+    } else {
+      tmpV.set(0, -50, 0);
+      tmpS.set(0.001, 0.001, 0.001);
+    }
+    tmpMat.compose(tmpV, tmpQ.identity(), tmpS);
+    glooMesh.setMatrixAt(i, tmpMat);
+  }
+  glooMesh.instanceMatrix.needsUpdate = true;
   syncChars(m, alpha, dt);
 
   // loot
@@ -902,7 +923,7 @@ function updateHud(m) {
   const hp = Math.max(0, Math.round(m.player.hp));
   ui.hp.style.width = hp + '%';
   ui.ap.style.width = Math.max(0, Math.round(m.player.armor)) + '%';
-  ui.hpnum.textContent = `${hp} HP · ${Math.round(m.player.armor)} armour · ${m.player.meds} med`;
+  ui.hpnum.textContent = `${hp} HP · ${Math.round(m.player.armor)} armour · ${m.player.meds} med · ${m.player.gloo || 0} gloo`;
   const w = WEAPONS[m.player.weapon];
   const rar = RARITY[m.player.weaponRarity || 0];
   ui.wname.textContent = rar === 'white' ? w.name : `${rar} ${w.name}`;
@@ -912,6 +933,7 @@ function updateHud(m) {
     touchUI.medCount.textContent = m.player.meds;
     const st = m.player.stance || 'stand';
     touchUI.stance.textContent = st === 'prone' ? 'PRONE' : st === 'crouch' ? 'CROUCH' : 'STAND';
+    if (touchUI.glooCount) touchUI.glooCount.textContent = m.player.gloo || 0;
   }
 
   const lastEvents = m.events.slice(-4);
@@ -1007,10 +1029,10 @@ function tickOnce() {
     moveX: mv.x, moveZ: mv.z, yaw: look.yaw, pitch: look.pitch,
     fire: mouseFire || touch.fire,
     reload: wantReload, heal: wantHeal, aimAssist: true,
-    jump: wantJump, crouch: wantCrouch, prone: wantProne, stand: wantStand,
+    jump: wantJump, crouch: wantCrouch, prone: wantProne, stand: wantStand, gloo: wantGloo,
   };
   wantReload = false; wantHeal = false;
-  wantJump = false; wantCrouch = false; wantProne = false; wantStand = false;
+  wantJump = false; wantCrouch = false; wantProne = false; wantStand = false; wantGloo = false;
 
   const before = m.bullets.length;
   step(m, TICK, p.alive ? input : null);
