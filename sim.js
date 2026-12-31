@@ -1,27 +1,24 @@
 // FIRELINE - pure simulation core. No rendering, no DOM. Runs in node for tests.
 
-export const WORLD = 1900;
+export const WORLD = 320;
 export const HALF = WORLD / 2;
 export const TAU = Math.PI * 2;
 
 export const WEAPONS = {
-  pistol: { id: 'pistol', name: 'Pistol', dmg: 22, rate: 0.28, mag: 12, reserve: 36, range: 70, spread: 0.012, pellets: 1, auto: false, reload: 1.1, color: 0xffd166 },
-  smg: { id: 'smg', name: 'SMG', dmg: 13, rate: 0.075, mag: 30, reserve: 120, range: 55, spread: 0.035, pellets: 1, auto: true, reload: 1.5, color: 0x8ecae6 },
-  shotgun: { id: 'shotgun', name: 'Shotgun', dmg: 12, rate: 0.85, mag: 6, reserve: 30, range: 26, spread: 0.09, pellets: 6, auto: false, reload: 1.8, color: 0xffb703 },
-  rifle: { id: 'rifle', name: 'Rifle', dmg: 28, rate: 0.12, mag: 30, reserve: 120, range: 95, spread: 0.014, pellets: 1, auto: true, reload: 1.9, color: 0xef476f },
+  pistol: { id: 'pistol', name: 'Pistol', dmg: 22, rate: 0.28, mag: 12, reserve: 36, range: 18, spread: 0.012, pellets: 1, auto: false, reload: 1.1, color: 0xffd166 },
+  smg: { id: 'smg', name: 'SMG', dmg: 13, rate: 0.075, mag: 30, reserve: 120, range: 16, spread: 0.035, pellets: 1, auto: true, reload: 1.5, color: 0x8ecae6 },
+  shotgun: { id: 'shotgun', name: 'Shotgun', dmg: 12, rate: 0.85, mag: 6, reserve: 30, range: 9, spread: 0.09, pellets: 6, auto: false, reload: 1.8, color: 0xffb703 },
+  rifle: { id: 'rifle', name: 'Rifle', dmg: 28, rate: 0.12, mag: 30, reserve: 120, range: 30, spread: 0.014, pellets: 1, auto: true, reload: 1.9, color: 0xef476f },
 };
 export const WEAPON_IDS = ['pistol', 'smg', 'shotgun', 'rifle'];
 
 const ZONE_PHASES = [
-  { wait: 14, shrink: 14, r: 1100 },
-  { wait: 12, shrink: 12, r: 800 },
-  { wait: 10, shrink: 11, r: 550 },
-  { wait: 9, shrink: 10, r: 340 },
-  { wait: 8, shrink: 9, r: 180 },
-  { wait: 7, shrink: 8, r: 90 },
-  { wait: 5, shrink: 9, r: 28 },
+  { wait: 60, shrink: 30, r: 120, dmg: 1 },
+  { wait: 40, shrink: 30, r: 65, dmg: 2 },
+  { wait: 30, shrink: 25, r: 30, dmg: 5 },
+  { wait: 20, shrink: 40, r: 6, dmg: 10 },
 ];
-const ZONE_START_R = 1250;
+const ZONE_START_R = 175;
 
 const BOT_NAMES = ['Ravi', 'Meena', 'Arjun', 'Kavya', 'Suresh', 'Divya', 'Naveen', 'Priya', 'Vijay', 'Anitha', 'Karthik', 'Deepa', 'Manoj', 'Swetha', 'Hari', 'Lakshmi'];
 
@@ -56,11 +53,55 @@ export function blocked(m, x, z, pad = 0) {
   return null;
 }
 
+export const AREAS = [
+  { name: 'Market', x: -95, z: -95, r: 46, kind: 'market' },
+  { name: 'Container Yard', x: 95, z: -85, r: 48, kind: 'yard' },
+  { name: 'Temple Hill', x: -80, z: 90, r: 44, kind: 'temple' },
+  { name: 'Paddy Fields', x: 95, z: 95, r: 46, kind: 'paddy' },
+  { name: 'Water Tank', x: 0, z: 0, r: 30, kind: 'tank' },
+];
+
+export function areaAt(x, z) {
+  let best = null, bestD = 1e9;
+  for (const a of AREAS) {
+    const d = Math.hypot(x - a.x, z - a.z);
+    if (d < a.r * 1.15 && d < bestD) { bestD = d; best = a; }
+  }
+  return best ? best.name : 'Open ground';
+}
+
 function genWorld(m) {
   const r = m.rand;
   m.obstacles = [];
-  const kinds = ['building', 'building', 'container', 'rock'];
-  for (let i = 0; i < 42; i++) {
+  for (const a of AREAS) {
+    if (a.kind === 'market') {
+      for (let i = 0; i < 12; i++) {
+        const gx = a.x + (i % 4 - 1.5) * 13, gz = a.z + (Math.floor(i / 4) - 1) * 13;
+        m.obstacles.push({ x: gx, z: gz, w: 7 + r() * 2, d: 5 + r() * 2, h: 3 + r() * 1.5, kind: 'stall' });
+      }
+    } else if (a.kind === 'yard') {
+      for (let i = 0; i < 14; i++) {
+        const row = i % 7, col = Math.floor(i / 7);
+        m.obstacles.push({ x: a.x - 18 + row * 6, z: a.z - 10 + col * 22, w: 5, d: 11, h: 2.9, kind: 'container' });
+      }
+    } else if (a.kind === 'temple') {
+      m.obstacles.push({ x: a.x, z: a.z, w: 22, d: 22, h: 7.5, kind: 'temple' });
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        m.obstacles.push({ x: a.x + Math.cos(ang) * 17, z: a.z + Math.sin(ang) * 17, w: 3.5, d: 3.5, h: 2.4, kind: 'pillar' });
+      }
+    } else if (a.kind === 'paddy') {
+      for (let i = 0; i < 10; i++) {
+        m.obstacles.push({ x: a.x - 30 + (i % 5) * 15, z: a.z - 12 + Math.floor(i / 5) * 24, w: 11, d: 1.6, h: 1.1, kind: 'bund' });
+      }
+    } else if (a.kind === 'tank') {
+      m.obstacles.push({ x: a.x, z: a.z, w: 13, d: 13, h: 9, kind: 'tank' });
+      m.obstacles.push({ x: a.x, z: a.z + 9, w: 4, d: 7, h: 1.2, kind: 'ramp' });
+    }
+  }
+  // scattered cover between the areas
+  const kinds = ['building', 'rock', 'rock', 'building'];
+  for (let i = 0; i < 26; i++) {
     let placed = false;
     for (let tries = 0; tries < 60 && !placed; tries++) {
       const kind = kinds[Math.floor(r() * kinds.length)];
@@ -70,7 +111,9 @@ function genWorld(m) {
       else { w = 5 + r() * 7; d = 5 + r() * 7; h = 2.5 + r() * 2.5; }
       const x = -HALF + 60 + r() * (WORLD - 120 - w);
       const z = -HALF + 60 + r() * (WORLD - 120 - d);
-      if (Math.hypot(x, z) < 45) continue;
+      let nearArea = false;
+      for (const a of AREAS) if (Math.hypot(x - a.x, z - a.z) < a.r * 0.9) { nearArea = true; break; }
+      if (nearArea) continue;
       let ok = true;
       for (const o of m.obstacles) {
         if (Math.abs(x - o.x) < (w + o.w) / 2 + 9 && Math.abs(z - o.z) < (d + o.d) / 2 + 9) { ok = false; break; }
@@ -81,16 +124,16 @@ function genWorld(m) {
     }
   }
   m.scatter = [];
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < 150; i++) {
     const x = -HALF + 10 + m.rand() * (WORLD - 20);
     const z = -HALF + 10 + m.rand() * (WORLD - 20);
     if (blocked(m, x, z, 1.5)) continue;
     m.scatter.push({ x, z, s: 0.5 + m.rand() * 0.9, kind: m.rand() < 0.6 ? 'bush' : 'rock', rot: m.rand() * 6.28 });
   }
   m.trees = [];
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 90; i++) {
     for (let tries = 0; tries < 20; tries++) {
-      const x = -HALF + 20 + r() * (WORLD - 40);
+      const x = -HALF + 8 + r() * (WORLD - 16);
       const z = -HALF + 20 + r() * (WORLD - 40);
       if (blocked(m, x, z, 4)) continue;
       m.trees.push({ x, z, s: 0.8 + r() * 0.7 });
@@ -101,7 +144,7 @@ function genWorld(m) {
 
 function freeSpot(m, minFromOthers, pad = 3) {
   for (let i = 0; i < 400; i++) {
-    const a = m.rand() * TAU, rad = Math.sqrt(m.rand()) * 980;
+    const a = m.rand() * TAU, rad = Math.sqrt(m.rand()) * 140;
     const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
     if (blocked(m, x, z, pad)) continue;
     let ok = true;
@@ -124,7 +167,7 @@ function makeEntity(m, opts) {
 
 function spawnAll(m, botCount) {
   m.entities = [];
-  let p = freeSpot(m, 70);
+  let p = freeSpot(m, 40);
   if (m.obstacles.length) {
     for (let i = 0; i < 24; i++) {
       const o = m.obstacles[Math.floor(m.rand() * m.obstacles.length)];
@@ -142,7 +185,7 @@ function spawnAll(m, botCount) {
   m.player = player;
   m.entities.push(player);
   for (let i = 0; i < botCount; i++) {
-    const s = freeSpot(m, 70);
+    const s = freeSpot(m, 40);
     m.entities.push(makeEntity(m, { name: BOT_NAMES[i % BOT_NAMES.length], x: s.x, z: s.z }));
   }
   m.loot = [];
@@ -213,7 +256,8 @@ function updateZone(m, dt) {
 }
 
 export function zoneDamageRate(m) {
-  return 1.5 + 2 * m.zone.phase;
+  const ph = ZONE_PHASES[m.zone.phase];
+  return ph ? ph.dmg : 10;
 }
 
 // ---------------- combat ----------------
@@ -298,7 +342,7 @@ function applyDamage(m, target, amount, shooter) {
   if (target.hp <= 0) {
     target.hp = 0;
     target.alive = false;
-    if (shooter && shooter !== target) shooter.kills++;
+    if (shooter && shooter !== target) { shooter.kills++; shooter.ai.restUntil = m.t + 3 + m.rand() * 4; }
     // drop the good stuff
     if (target.weapon !== 'pistol' && m.rand() < 0.9) {
       m.loot.push({ id: m.nextId++, x: target.x, z: target.z, kind: 'weapon', weapon: target.weapon, taken: false, bob: 0 });
@@ -410,11 +454,12 @@ function botControl(m, e, dt) {
   ai.think -= dt;
   if (ai.think <= 0) {
     ai.think = 0.22 + m.rand() * 0.2;
-    const near = nearestEnemy(m, e, 140);
+    const resting = ai.restUntil && m.t < ai.restUntil;
+    const near = resting ? null : nearestEnemy(m, e, 46);
     ai.target = near && hasLineOfSight(m, e.x, e.z, near.x, near.z) ? near : null;
     if (!ai.target) {
       // hunt: walk at the closest rival we know about, or at gunfire we just heard
-      const chase = near || (m.noise && m.t - m.noise.t < 4 && dist2(e.x, e.z, m.noise.x, m.noise.z) < 220 * 220 ? m.noise : null);
+      const chase = near || (m.noise && m.t - m.noise.t < 3 && dist2(e.x, e.z, m.noise.x, m.noise.z) < 70 * 70 ? m.noise : null);
       if (chase) ai.goal = { x: chase.x, z: chase.z, chase: true };
     }
     if (ai.target && m.rand() < 0.3) ai.strafe *= -1;
@@ -426,7 +471,7 @@ function botControl(m, e, dt) {
         if (dist2(e.x, e.z, m.zone.cx, m.zone.cz) > (m.zone.r * 0.9) ** 2) break;
         const d = dist2(e.x, e.z, it.x, it.z);
         const score = d * (it.kind === 'weapon' ? 0.5 : 1);
-        if (d < 90 * 90 && score < bestD) { bestD = score; best = it; }
+        if (d < 45 * 45 && score < bestD) { bestD = score; best = it; }
       }
       if (best && !(ai.goal && ai.goal.chase)) ai.goal = { x: best.x, z: best.z };
       else if (!ai.goal || dist2(e.x, e.z, ai.goal.x, ai.goal.z) < 36 || Math.hypot(e.x - ai.goal.x, e.z - ai.goal.z) > 120) {

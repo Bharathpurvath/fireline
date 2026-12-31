@@ -1,9 +1,9 @@
-import * as THREE from './three.module.min.js?v=16';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=16';
-import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=16';
-import { GLTFLoader } from './GLTFLoader.js?v=16';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=16';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=16';
+import * as THREE from './three.module.min.js?v=17';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=17';
+import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=17';
+import { GLTFLoader } from './GLTFLoader.js?v=17';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=17';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=17';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -43,7 +43,7 @@ renderer.setSize(window.innerWidth, window.innerHeight, false);
 const scene = new THREE.Scene();
 const SKY = 0xbcd9ee;
 scene.background = new THREE.Color(SKY);
-scene.fog = new THREE.Fog(SKY, 140, 620);
+scene.fog = new THREE.Fog(SKY, 70, 260);
 
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -115,14 +115,14 @@ function groundTexture() {
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set((WORLD * 1.6) / 62, (WORLD * 1.6) / 62);
+  tex.repeat.set((WORLD * 3) / 26, (WORLD * 3) / 26);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   return tex;
 }
 
 const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(WORLD * 1.6, WORLD * 1.6),
+  new THREE.PlaneGeometry(WORLD * 3, WORLD * 3),
   new THREE.MeshLambertMaterial({ map: groundTexture() })
 );
 ground.rotation.x = -Math.PI / 2;
