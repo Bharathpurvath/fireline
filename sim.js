@@ -60,7 +60,7 @@ function genWorld(m) {
   const r = m.rand;
   m.obstacles = [];
   const kinds = ['building', 'building', 'container', 'rock'];
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 42; i++) {
     let placed = false;
     for (let tries = 0; tries < 60 && !placed; tries++) {
       const kind = kinds[Math.floor(r() * kinds.length)];
@@ -73,15 +73,22 @@ function genWorld(m) {
       if (Math.hypot(x, z) < 45) continue;
       let ok = true;
       for (const o of m.obstacles) {
-        if (Math.abs(x - o.x) < (w + o.w) / 2 + 14 && Math.abs(z - o.z) < (d + o.d) / 2 + 14) { ok = false; break; }
+        if (Math.abs(x - o.x) < (w + o.w) / 2 + 9 && Math.abs(z - o.z) < (d + o.d) / 2 + 9) { ok = false; break; }
       }
       if (!ok) continue;
       m.obstacles.push({ x, z, w, d, h, kind });
       placed = true;
     }
   }
+  m.scatter = [];
+  for (let i = 0; i < 260; i++) {
+    const x = -HALF + 10 + m.rand() * (WORLD - 20);
+    const z = -HALF + 10 + m.rand() * (WORLD - 20);
+    if (blocked(m, x, z, 1.5)) continue;
+    m.scatter.push({ x, z, s: 0.5 + m.rand() * 0.9, kind: m.rand() < 0.6 ? 'bush' : 'rock', rot: m.rand() * 6.28 });
+  }
   m.trees = [];
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 150; i++) {
     for (let tries = 0; tries < 20; tries++) {
       const x = -HALF + 20 + r() * (WORLD - 40);
       const z = -HALF + 20 + r() * (WORLD - 40);
@@ -94,7 +101,7 @@ function genWorld(m) {
 
 function freeSpot(m, minFromOthers, pad = 3) {
   for (let i = 0; i < 400; i++) {
-    const a = m.rand() * TAU, rad = Math.sqrt(m.rand()) * (HALF - 60);
+    const a = m.rand() * TAU, rad = Math.sqrt(m.rand()) * 980;
     const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
     if (blocked(m, x, z, pad)) continue;
     let ok = true;
@@ -127,7 +134,7 @@ function spawnAll(m, botCount) {
     m.entities.push(makeEntity(m, { name: BOT_NAMES[i % BOT_NAMES.length], x: s.x, z: s.z }));
   }
   m.loot = [];
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 42; i++) {
     const s = freeSpot(m, 12, 2);
     const roll = m.rand();
     let kind, weapon;
