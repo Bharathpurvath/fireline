@@ -80,6 +80,15 @@
   body.touch #weapon { top: calc(52px + env(safe-area-inset-top, 0px)); left: 12px; right: auto; bottom: auto; text-align: left; }
   body.touch #hint { bottom: calc(214px + var(--pad)); font-size: 11px; width: 70vw; }
   body.touch #feed { top: calc(52px + env(safe-area-inset-top, 0px)); width: 60vw; }
+  .profile { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+  #whoami { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+  .ghost { pointer-events: auto; cursor: pointer; background: transparent; color: #cfdbe6; border: 1px solid rgba(255,255,255,.22);
+    border-radius: 9px; padding: 8px 14px; font-size: 12px; letter-spacing: .06em; touch-action: manipulation; }
+  .ghost:active { background: rgba(255,255,255,.08); }
+  .note { color: #ffcf9a; font-size: 12px; max-width: 380px; line-height: 1.5; }
+  .note.hidden { display: none; }
+  #careerstats { color: var(--dim); font-size: 13px; letter-spacing: .04em; }
+  #careerstats b { color: #cfdbe6; }
   #loading { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: #0b0f14; color: var(--dim); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; }
 </style>
 </head>
@@ -111,18 +120,24 @@
   <h1>FIRE<span>LINE</span></h1>
   <p class="sub">A pocket battle royale. 15 players drop, the zone closes, one walks out.<br>Loot a weapon, keep moving, stay inside the ring.</p>
   <button class="btn" id="playbtn">Play</button>
+  <div class="profile">
+    <span id="whoami">Guest</span>
+    <button id="googlebtn" class="ghost">Sign in with Google</button>
+  </div>
+  <div class="note hidden" id="authnote"></div>
   <div class="keys" id="keyhint"></div>
 </div>
 
 <div class="screen hidden" id="end">
   <h1 id="endtitle">BOOYAH!</h1>
   <div id="endstats"></div>
+  <div id="careerstats"></div>
   <button class="btn" id="againbtn">Play again</button>
 </div>
 
 <div id="loading">Loading</div>
 
 <!-- bump ?v= on every deploy: GitHub Pages caches modules for 10 minutes -->
-<script type="module" src="./main.js?v=9"></script>
+<script type="module" src="./main.js?v=10"></script>
 </body>
 </html>

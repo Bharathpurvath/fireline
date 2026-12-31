@@ -1,5 +1,6 @@
-import * as THREE from './three.module.min.js?v=9';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=9';
+import * as THREE from './three.module.min.js?v=10';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=10';
+import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=10';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -11,7 +12,24 @@ const ui = {
   vignette: el('vignette'), hitmark: el('hitmark'),
   start: el('start'), end: el('end'), endtitle: el('endtitle'), endstats: el('endstats'),
   play: el('playbtn'), again: el('againbtn'), keyhint: el('keyhint'), loading: el('loading'),
+  whoami: el('whoami'), google: el('googlebtn'), note: el('authnote'), career: el('careerstats'),
 };
+
+let profile = loadProfile();
+
+function paintProfile() {
+  if (!ui.whoami) return;
+  ui.whoami.textContent = profile.kind === 'google' ? (profile.email || profile.name) : profile.name;
+  ui.google.textContent = profile.kind === 'google' ? 'Signed in' : 'Sign in with Google';
+  ui.google.disabled = profile.kind === 'google';
+  if (profile.kind === 'google') ui.note.classList.add('hidden');
+}
+
+function paintCareer() {
+  const s = profile.stats;
+  ui.career.innerHTML = `<b>${s.matches}</b> matches · <b>${s.wins}</b> wins · <b>${s.kills}</b> knockouts` +
+    (s.bestRank ? ` · best <b>#${s.bestRank}</b>` : '');
+}
 
 const isTouch = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
 
@@ -460,12 +478,29 @@ function showEnd() {
   running = false;
   const r = match.result || { win: match.player.alive, rank: match.playerRank || 1, kills: match.player.kills, time: match.t };
   const total = match.entities.length;
+  recordMatch(profile, r, total);
+  paintCareer();
   ui.endtitle.textContent = r.win ? 'BOOYAH!' : 'KNOCKED OUT';
   ui.endtitle.className = r.win ? 'win' : 'lose';
   ui.endstats.innerHTML = `#<b>${r.rank}</b> of <b>${total}</b> &nbsp;·&nbsp; <b>${r.kills}</b> knockouts &nbsp;·&nbsp; <b>${Math.round(r.time)}s</b> survived`;
   ui.end.classList.remove('hidden');
   if (r.win) { sfxTone(660, 0.18, 0.08); setTimeout(() => sfxTone(880, 0.3, 0.08), 160); }
   else sfxTone(140, 0.4, 0.07, 'sawtooth');
+}
+
+if (ui.google) {
+  ui.google.addEventListener('click', async () => {
+    if (!googleConfigured()) {
+      ui.note.textContent = 'Google sign-in is not switched on yet. You can play as a guest now, and your progress stays on this device.';
+      ui.note.classList.remove('hidden');
+      return;
+    }
+    ui.google.disabled = true;
+    const res = await signInWithGoogle(profile);
+    ui.google.disabled = false;
+    if (res.ok) { profile = res.profile; paintProfile(); paintCareer(); ui.note.classList.add('hidden'); }
+    else { ui.note.textContent = res.message; ui.note.classList.remove('hidden'); }
+  });
 }
 
 ui.play.addEventListener('click', () => { initAudio(); if (actx && actx.state === 'suspended') actx.resume(); newMatch(); });
@@ -752,5 +787,7 @@ window.__fireline = {
 };
 
 resize();
+paintProfile();
+paintCareer();
 ui.loading.style.display = 'none';
 requestAnimationFrame((t) => { last = t; frame(t); });
