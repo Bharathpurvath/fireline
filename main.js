@@ -1,5 +1,5 @@
-import * as THREE from './three.module.min.js?v=8';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=8';
+import * as THREE from './three.module.min.js?v=9';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=9';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -201,9 +201,19 @@ function buildProps(m) {
   bodyMesh.castShadow = true; headMesh.castShadow = true; gunMesh.castShadow = true;
 
   // zone
+  const wallCanvas = document.createElement('canvas');
+  wallCanvas.width = 4; wallCanvas.height = 64;
+  const wg = wallCanvas.getContext('2d');
+  const wgrad = wg.createLinearGradient(0, 0, 0, 64);
+  wgrad.addColorStop(0, 'rgba(255,45,85,0.05)');
+  wgrad.addColorStop(0.55, 'rgba(255,45,85,0.45)');
+  wgrad.addColorStop(1, 'rgba(255,45,85,0.85)');
+  wg.fillStyle = wgrad;
+  wg.fillRect(0, 0, 4, 64);
+  const wallTex = new THREE.CanvasTexture(wallCanvas);
   zoneWall = new THREE.Mesh(
     new THREE.CylinderGeometry(1, 1, 1, 72, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xff2d55, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false, fog: false })
+    new THREE.MeshBasicMaterial({ map: wallTex, color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, fog: false })
   );
   zoneWall.frustumCulled = false;
   scene.add(zoneWall);
