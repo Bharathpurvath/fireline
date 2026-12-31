@@ -1,8 +1,8 @@
-import * as THREE from './three.module.min.js?v=11';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=11';
-import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=11';
-import { GLTFLoader } from './GLTFLoader.js?v=11';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=11';
+import * as THREE from './three.module.min.js?v=12';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF } from './sim.js?v=12';
+import { loadProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=12';
+import { GLTFLoader } from './GLTFLoader.js?v=12';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=12';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -278,11 +278,23 @@ function loadCharacterModel() {
       const box = new THREE.Box3().setFromObject(gltf.scene);
       const size = new THREE.Vector3();
       box.getSize(size);
+      // this rig's skeleton is ~2.3 units tall in its own space; the skinned mesh
+      // bounding box is inflated by its bind matrices, so measure bones instead
+      let minY = 1e9, maxY = -1e9;
+      gltf.scene.traverse((o) => {
+        if (o.isBone) {
+          const p = new THREE.Vector3();
+          o.getWorldPosition(p);
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+        }
+      });
+      const boneHeight = maxY > minY ? maxY - minY : 2.2;
       charTemplate = {
         scene: gltf.scene,
         animations: gltf.animations,
-        scale: 1.9 / (size.y || 1),
-        footOffset: -box.min.y * (1.9 / (size.y || 1)),
+        scale: 1.95 / boneHeight,
+        footOffset: -minY * (1.95 / boneHeight),
       };
       resolve(true);
     }, undefined, (err) => {
@@ -322,6 +334,7 @@ function buildChars(m) {
   for (const e of m.entities) {
     const root = cloneSkeleton(charTemplate.scene);
     root.scale.setScalar(charTemplate.scale);
+    root.rotation.order = 'YXZ';
     root.traverse((o) => {
       if (o.isMesh || o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; }
     });
@@ -360,8 +373,12 @@ function syncChars(m, alpha, dt) {
     const moved = Math.hypot(x - c.lastX, z - c.lastZ);
     c.speed = dt > 0 ? moved / dt : 0;
     c.lastX = x; c.lastZ = z;
-    c.root.position.set(x, 0, z);
-    c.root.rotation.y = yaw;
+    const stance = e.stance || 'stand';
+    const air = e.y || 0;
+    const drop = stance === 'crouch' ? -0.28 : stance === 'prone' ? -1.05 : 0;
+    const lean = stance === 'prone' ? -1.35 : stance === 'crouch' ? 0.18 : 0;
+    c.root.position.set(x, air + drop, z);
+    c.root.rotation.set(lean, yaw, 0);
 
     if (!e.alive) {
       if (c.deathAt < 0) {
@@ -378,13 +395,18 @@ function syncChars(m, alpha, dt) {
         c.punchUntil = now + 220;
         setAction(c, 'Punch', true);
       }
-      if (now > c.punchUntil) {
-        if (c.speed > 0.7) {
+      if (e.airborne && c.cur !== 'Punch') {
+        setAction(c, 'Jump', true);
+        c.punchUntil = now + 120;
+      } else if (now > c.punchUntil) {
+        if (c.speed > 0.7 && stance !== 'prone') {
           setAction(c, 'Running', false);
           const a = c.actions.Running;
           if (a) a.timeScale = Math.max(0.75, Math.min(1.7, c.speed / 5.4));
         } else {
           setAction(c, 'Idle', false);
+          const a = c.actions.Idle;
+          if (a) a.timeScale = stance === 'prone' ? 0.35 : stance === 'crouch' ? 0.7 : 1;
         }
       }
     }
@@ -417,6 +439,7 @@ const keys = Object.create(null);
 const touch = { stickId: null, stickX: 0, stickY: 0, originX: 0, originY: 0, fire: false, lookId: null, lastX: 0, lastY: 0 };
 let mouseFire = false;
 let wantReload = false, wantHeal = false;
+let wantJump = false, wantCrouch = false, wantProne = false, wantStand = false;
 let prevBullets = 0;
 let frameAvg = 16, pixelRatioStep = 0;
 let ended = false;
@@ -435,6 +458,8 @@ function buildTouchUI() {
     <button id="firebtn" style="position:absolute;right:22px;bottom:calc(34px + var(--pad));width:96px;height:96px;border-radius:50%;border:2px solid rgba(255,255,255,.3);background:rgba(255,107,61,.55);color:#fff;font:800 15px/1 system-ui;letter-spacing:.1em;pointer-events:auto;touch-action:none;">FIRE</button>
     <button id="medbtn" style="position:absolute;right:126px;bottom:calc(96px + var(--pad));width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#c9f7d8;font:800 11px/1.2 system-ui;letter-spacing:.06em;pointer-events:auto;touch-action:none;">MED<br><span id="medcount">0</span></button>
     <button id="reloadbtn" style="position:absolute;right:34px;bottom:calc(142px + var(--pad));width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#cfe6ff;font:800 11px/1.2 system-ui;letter-spacing:.06em;pointer-events:auto;touch-action:none;">RELOAD</button>
+    <button id="jumpbtn" style="position:absolute;right:126px;bottom:calc(168px + var(--pad));width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#ffe6c9;font:800 11px/1.2 system-ui;letter-spacing:.06em;pointer-events:auto;touch-action:none;">JUMP</button>
+    <button id="stancebtn" style="position:absolute;right:34px;bottom:calc(214px + var(--pad));width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#d8ffd8;font:800 10px/1.2 system-ui;letter-spacing:.04em;pointer-events:auto;touch-action:none;">STAND</button>
   `;
   document.body.appendChild(wrap);
   return {
@@ -443,6 +468,8 @@ function buildTouchUI() {
     fire: wrap.querySelector('#firebtn'),
     med: wrap.querySelector('#medbtn'),
     reload: wrap.querySelector('#reloadbtn'),
+    jump: wrap.querySelector('#jumpbtn'),
+    stance: wrap.querySelector('#stancebtn'),
     medCount: wrap.querySelector('#medcount'),
   };
 }
@@ -458,6 +485,14 @@ if (touchUI) {
   touchUI.fire.addEventListener('pointerleave', fireUp);
   touchUI.med.addEventListener('pointerdown', (e) => { e.preventDefault(); wantHeal = true; });
   touchUI.reload.addEventListener('pointerdown', (e) => { e.preventDefault(); wantReload = true; });
+  touchUI.jump.addEventListener('pointerdown', (e) => { e.preventDefault(); wantJump = true; });
+  touchUI.stance.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const st = match && match.player ? match.player.stance : 'stand';
+    if (st === 'stand') wantCrouch = true;
+    else if (st === 'crouch') wantProne = true;
+    else wantStand = true;
+  });
 }
 
 // ---------------------------------------------------------------- input
@@ -473,6 +508,10 @@ window.addEventListener('keydown', (e) => {
   keys[k] = true;
   if (k === 'r') wantReload = true;
   if (k === 'e') wantHeal = true;
+  if (k === 'c') wantCrouch = true;
+  if (k === 'z') wantProne = true;
+  if (k === 'x') wantStand = true;
+  if (k === ' ') { wantJump = true; e.preventDefault(); }
   if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
 });
 window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
@@ -783,7 +822,11 @@ function updateHud(m) {
   const w = WEAPONS[m.player.weapon];
   ui.wname.textContent = w.name;
   ui.wammo.innerHTML = `${m.player.mag} <small>/ ${m.player.reserve}</small>`;
-  if (touchUI) touchUI.medCount.textContent = m.player.meds;
+  if (touchUI) {
+    touchUI.medCount.textContent = m.player.meds;
+    const st = m.player.stance || 'stand';
+    touchUI.stance.textContent = st === 'prone' ? 'PRONE' : st === 'crouch' ? 'CROUCH' : 'STAND';
+  }
 
   const lastEvents = m.events.slice(-4);
   const sig = lastEvents.map((ev) => ev.text).join('|');
@@ -813,10 +856,12 @@ function tickOnce() {
 
   const input = {
     moveX: mv.x, moveZ: mv.z, yaw: look.yaw, pitch: look.pitch,
-    fire: mouseFire || touch.fire || !!keys[' '],
+    fire: mouseFire || touch.fire,
     reload: wantReload, heal: wantHeal, aimAssist: true,
+    jump: wantJump, crouch: wantCrouch, prone: wantProne, stand: wantStand,
   };
   wantReload = false; wantHeal = false;
+  wantJump = false; wantCrouch = false; wantProne = false; wantStand = false;
 
   const before = m.bullets.length;
   step(m, TICK, p.alive ? input : null);

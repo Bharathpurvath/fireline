@@ -114,7 +114,7 @@ function freeSpot(m, minFromOthers, pad = 3) {
 function makeEntity(m, opts) {
   return {
     id: m.nextId++, isPlayer: !!opts.isPlayer, name: opts.name,
-    x: opts.x, z: opts.z, y: 0, yaw: m.rand() * TAU, pitch: 0,
+    x: opts.x, z: opts.z, y: 0, vy: 0, airborne: false, stance: 'stand', yaw: m.rand() * TAU, pitch: 0,
     hp: 100, maxHp: 100, armor: 0, alive: true, kills: 0,
     weapon: 'pistol', mag: WEAPONS.pistol.mag, reserve: 30, meds: 0,
     fireCd: 0, reloadT: 0, healCd: 0, lastHitT: -99, hitBy: 0,
@@ -353,7 +353,8 @@ function shoot(m, e, aimAssist) {
       const along = rx * dx + rz * dz;
       if (along < 0.3 || along > hitT) continue;
       const perp = Math.abs(rx * dz - rz * dx);
-      if (perp < 0.62 && along < hitT) { hitT = along; hitE = o; }
+      const profile = o.stance === 'prone' ? 0.34 : o.stance === 'crouch' ? 0.5 : 0.62;
+      if (perp < profile && along < hitT) { hitT = along; hitE = o; }
     }
     const ex = e.x + dx * hitT, ez = e.z + dz * hitT;
     m.bullets.push({ x1: e.x + dx * 0.8, z1: e.z + dz * 0.8, x2: ex, z2: ez, t: 0, life: 0.07, color: w.color, mine: e.isPlayer });
@@ -383,6 +384,12 @@ function moveEntity(m, e, dx, dz) {
   }
   e.x = clamp(nx, -HALF + 1, HALF - 1);
   e.z = clamp(nz, -HALF + 1, HALF - 1);
+}
+
+export function stanceSpeed(e) {
+  if (e.stance === 'prone') return 1.5;
+  if (e.stance === 'crouch') return 3.2;
+  return 6.4;
 }
 
 function steerAround(m, e, gx, gz) {
@@ -446,7 +453,15 @@ function botControl(m, e, dt) {
     else { gx = e.x + Math.sin(a + Math.PI / 2 * ai.strafe) * 8; gz = e.z + Math.cos(a + Math.PI / 2 * ai.strafe) * 8; }
   } else if (ai.goal) { gx = ai.goal.x; gz = ai.goal.z; }
 
-  const speed = mustRun ? 7.4 : 5.4;
+  if (ai.target && ai.target.alive) {
+    const d = Math.hypot(ai.target.x - e.x, ai.target.z - e.z);
+    if (e.hp < 35 && d > 45 && m.rand() < 0.004) e.stance = 'prone';
+    else if (d > 40 && m.rand() < 0.004) e.stance = 'crouch';
+    else if (m.rand() < 0.004) e.stance = 'stand';
+  } else if (e.stance !== 'stand' && m.rand() < 0.01) {
+    e.stance = 'stand';
+  }
+  const speed = (mustRun ? 7.4 : 5.4) * (e.stance === 'prone' ? 0.35 : e.stance === 'crouch' ? 0.65 : 1);
   if (gx !== null) {
     const a = steerAround(m, e, gx, gz);
     const wobble = Math.sin(m.t * 2 + e.id) * 0.25;
@@ -537,13 +552,22 @@ export function step(m, dt, input) {
         e.mag += take; e.reserve -= take;
       }
     }
+    if (e.airborne) {
+      e.vy -= 22 * dt;
+      e.y += e.vy * dt;
+      if (e.y <= 0) { e.y = 0; e.vy = 0; e.airborne = false; }
+    }
     const useInput = e.isPlayer && !m.playerAuto && input;
     if (useInput) {
       let mx = input.moveX || 0, mz = input.moveZ || 0;
       const len = Math.hypot(mx, mz);
       if (len > 1) { mx /= len; mz /= len; }
-      const speed = 6.4;
+      const speed = stanceSpeed(e) * (e.airborne ? 0.85 : 1);
       if (len > 0.05) moveEntity(m, e, mx * speed * dt, mz * speed * dt);
+      if (input.crouch) e.stance = 'crouch';
+      if (input.prone) e.stance = 'prone';
+      if (input.stand) e.stance = 'stand';
+      if (input.jump && !e.airborne && e.stance !== 'prone') { e.vy = 7.4; e.airborne = true; }
       if (typeof input.yaw === 'number') e.yaw = input.yaw;
       if (typeof input.pitch === 'number') e.pitch = input.pitch;
       if (input.reload) startReload(e);
