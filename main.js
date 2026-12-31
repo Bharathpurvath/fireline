@@ -1,9 +1,9 @@
-import * as THREE from './three.module.min.js?v=22';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt } from './sim.js?v=22';
-import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=22';
-import { GLTFLoader } from './GLTFLoader.js?v=22';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=22';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=22';
+import * as THREE from './three.module.min.js?v=23';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt } from './sim.js?v=23';
+import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=23';
+import { GLTFLoader } from './GLTFLoader.js?v=23';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=23';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=23';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -211,6 +211,13 @@ function buildProps(m) {
   m.loot.forEach((it, i) => lootMesh.setColorAt(i, col.setHex(lootColor(it))));
   if (lootMesh.instanceColor) lootMesh.instanceColor.needsUpdate = true;
   scene.add(lootMesh);
+
+  // gloo walls: deployable cover, player and bots
+  glooMesh = new THREE.InstancedMesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0xff8fc4, transparent: true, opacity: 0.92 }), MAX_GLOO);
+  glooMesh.frustumCulled = false;
+  glooMesh.castShadow = true;
+  glooMesh.receiveShadow = true;
+  scene.add(glooMesh);
 
   // ground markers: shadow blob + team ring under every player
   const n = m.entities.length;
@@ -809,19 +816,21 @@ function syncWorld(m, alpha, dt = 0.016) {
   shadowMesh.instanceMatrix.needsUpdate = true;
   ringMesh.instanceMatrix.needsUpdate = true;
   const walls = m.glooWalls || [];
-  for (let i = 0; i < MAX_GLOO; i++) {
-    const w = walls[i];
-    if (w) {
-      tmpV.set(w.x, w.h / 2, w.z);
-      tmpS.set(w.w, w.h, w.d);
-    } else {
-      tmpV.set(0, -50, 0);
-      tmpS.set(0.001, 0.001, 0.001);
+  if (glooMesh) {
+    for (let i = 0; i < MAX_GLOO; i++) {
+      const w = walls[i];
+      if (w) {
+        tmpV.set(w.x, w.h / 2, w.z);
+        tmpS.set(w.w, w.h, w.d);
+      } else {
+        tmpV.set(0, -50, 0);
+        tmpS.set(0.001, 0.001, 0.001);
+      }
+      tmpMat.compose(tmpV, tmpQ.identity(), tmpS);
+      glooMesh.setMatrixAt(i, tmpMat);
     }
-    tmpMat.compose(tmpV, tmpQ.identity(), tmpS);
-    glooMesh.setMatrixAt(i, tmpMat);
+    glooMesh.instanceMatrix.needsUpdate = true;
   }
-  glooMesh.instanceMatrix.needsUpdate = true;
   syncChars(m, alpha, dt);
 
   // loot
