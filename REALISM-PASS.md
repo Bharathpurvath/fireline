@@ -77,3 +77,75 @@ Brand-new filenames (binaries, new docs) upload cleanly through the upload page.
    KayKit knight is the current model, CC0).
 5. Phone-viewport pass, then one report to the parent with the live URL, what works, what is missing,
    the before/after images and the team's verdict in their words.
+
+
+## v29 deployed and reviewed (1 Jan, later run)
+
+- v29 committed to `fireline-dev` main (main.js + index.html, verified by git blob sha against this branch)
+  and served at https://bharathpurvath.github.io/fireline-dev/?v=29&seed=1
+- driven in a browser: no errors except a Three warning, see below; the pose recipe above reproduces the shot
+- **`THREE.NeutralToneMapping` does not exist in this Three build (r160)**: assigning it logs
+  `THREE.WebGLProgram: Unsupported toneMapping` and the scene renders with no tone mapping at all.
+  So v29 is effectively the NoToneMapping variant. Next build must set `THREE.NoToneMapping` explicitly
+  (exposure does nothing in that mode; brightness comes from light intensities).
+- after shot at seed 1: `cloud-browser-20270101-054341.png` on this branch (v29, same pose as the before)
+
+## Team review #2 (Claude, claude.ai config-c, 1 Jan) - images DID reach them this time
+
+Verdict in their words:
+
+> Pass on the light balance. Enemy readability isn't proven, because neither frame has an enemy in it.
+> Move on to the ground and facades, but make the wall colour the first job.
+
+Their detail, in their words:
+
+> 1. Light balance: right. It isn't washed out or clipping. The shaded faces have shape, the sky still
+> holds its colour, and fog at 90m gives a clear view. The grass is a bit grey and flat, which the ground
+> pass can fix.
+>
+> 2. Enemy against a shaded wall: at risk. These are relative luminance values sampled from your after
+> frame, with your own character standing in for an enemy: red cape vs darker brown wall about 1.04:1;
+> helmet vs darker brown wall about 1.4:1. The cape separates from that wall almost by hue alone, which
+> will be weak at distance on a phone. Fixes, cheapest first: lighten the walls - aim for a shaded face
+> of roughly sRGB 115-125 on screen, in a neutral or cool tan; that takes cape contrast to about 2:1.
+> If that isn't enough, give enemies a faint emissive (start around 0x331111), clone the material first if
+> the knights share one.
+>
+> 3. Plinths: neither. They aren't black bands, but they're lighter than the brown walls, so they read as
+> kerbs or ledges rather than contact grounding. Make them darker than the wall (about 0.7x its colour)
+> and try 0.2m instead of 0.44m.
+>
+> 4. Three upgrade: not now. NeutralToneMapping arrived in r162, but nothing here is clipping, so you
+> don't need it this close to shipping. Set NoToneMapping explicitly.
+>
+> Check your comparison setup: the camera pose doesn't match. The after frame is zoomed in by roughly
+> 1.25x (wider walls, bigger character, higher horizon), which flatters readability. The walls also
+> changed from grey to brown, which isn't in your list of changes.
+>
+> For the next round, send one frame at the live camera settings with an enemy about 25m away against a
+> shaded wall.
+
+Notes on that review: the camera difference is real - v25 had the old FOV/distance, so the before frame
+cannot match the after pose exactly; and the grey -> brown wall change is part of the v25->v28 palette
+work, which the brief sent to the team left out. Say so in the next brief.
+
+## Next steps (in order)
+
+1. `renderer.toneMapping = THREE.NoToneMapping` explicitly, keep exposure 1.0, retune nothing else.
+2. Ground + facade pass, wall colour first: shaded facade face about sRGB 115-125, neutral/cool tan.
+   Then plinth: 0.2m tall and 0.7x the wall colour.
+3. Clutter pass.
+4. Character swap last (tell the parent before any pack download; Mixamo is ruled out, KayKit knight CC0).
+5. Phone-viewport pass.
+
+## How to get images in front of the team (solved)
+
+Claude's file input is hidden and not reachable by ref. What works:
+1. Commit the PNG to this public repo (upload page, new filename), so it is served by
+   `raw.githubusercontent.com/Bharathpurvath/fireline/<branch>/<file>.png` (sends CORS headers).
+2. On claude.ai/new, in one `execute-js`: `fetch()` each PNG, wrap in `new File([blob], name,
+   {type:'image/png'})`, add both to one `DataTransfer`, then dispatch
+   `new ClipboardEvent('paste', {bubbles:true, cancelable:true, clipboardData: dt})` on the
+   `[contenteditable=true]` composer. Then `document.execCommand('insertText', false, brief)`.
+3. Verify the composer shows exactly the intended thumbnails before sending (a draft persists across
+   navigations, so pastes accumulate - clear with the chips' remove buttons plus select-all/delete).
