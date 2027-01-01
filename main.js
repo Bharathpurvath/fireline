@@ -1,9 +1,9 @@
-import * as THREE from './three.module.min.js?v=23';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt } from './sim.js?v=23';
-import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=23';
-import { GLTFLoader } from './GLTFLoader.js?v=23';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=23';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=23';
+import * as THREE from './three.module.min.js?v=24';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt } from './sim.js?v=24';
+import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=24';
+import { GLTFLoader } from './GLTFLoader.js?v=24';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=24';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=24';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -536,12 +536,12 @@ function buildTouchUI() {
     <div id="stickbase" style="position:absolute;width:132px;height:132px;border-radius:50%;border:2px solid rgba(255,255,255,.22);background:rgba(10,16,24,.28);left:24px;bottom:calc(28px + var(--pad));display:none;">
       <div id="stickknob" style="position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,255,255,.42);"></div>
     </div>
-    <button id="firebtn" style="position:absolute;right:22px;bottom:calc(34px + var(--pad));width:96px;height:96px;border-radius:50%;border:2px solid rgba(255,255,255,.3);background:rgba(255,107,61,.55);color:#fff;font:800 15px/1 system-ui;letter-spacing:.1em;pointer-events:auto;touch-action:none;">FIRE</button>
-    <button id="medbtn" style="position:absolute;right:126px;bottom:calc(96px + var(--pad));width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#c9f7d8;font:800 11px/1.2 system-ui;letter-spacing:.06em;pointer-events:auto;touch-action:none;">MED<br><span id="medcount">0</span></button>
-    <button id="reloadbtn" style="position:absolute;right:34px;bottom:calc(142px + var(--pad));width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#cfe6ff;font:800 11px/1.2 system-ui;letter-spacing:.06em;pointer-events:auto;touch-action:none;">RELOAD</button>
-    <button id="jumpbtn" style="position:absolute;right:126px;bottom:calc(168px + var(--pad));width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#ffe6c9;font:800 11px/1.2 system-ui;letter-spacing:.06em;pointer-events:auto;touch-action:none;">JUMP</button>
-    <button id="gloobtn" style="position:absolute;right:126px;bottom:calc(242px + var(--pad));width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#ffc7e3;font:800 11px/1.2 system-ui;letter-spacing:.06em;pointer-events:auto;touch-action:none;">GLOO<br><span id="gloocount">0</span></button>
-    <button id="stancebtn" style="position:absolute;right:34px;bottom:calc(214px + var(--pad));width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#d8ffd8;font:800 10px/1.2 system-ui;letter-spacing:.04em;pointer-events:auto;touch-action:none;">STAND</button>
+    <button id="firebtn" style="position:absolute;right:16px;bottom:calc(26px + var(--pad));width:92px;height:92px;border-radius:50%;border:2px solid rgba(255,255,255,.3);background:rgba(255,107,61,.55);color:#fff;font:800 15px/1 system-ui;letter-spacing:.1em;pointer-events:auto;touch-action:none;">FIRE</button>
+    <button id="medbtn" style="position:absolute;right:16px;bottom:calc(128px + var(--pad));width:56px;height:56px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#c9f7d8;font:800 11px/1.2 system-ui;letter-spacing:.06em;pointer-events:auto;touch-action:none;">MED<br><span id="medcount">0</span></button>
+    <button id="reloadbtn" style="position:absolute;right:82px;bottom:calc(150px + var(--pad));width:56px;height:56px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#cfe6ff;font:800 11px/1.2 system-ui;letter-spacing:.06em;pointer-events:auto;touch-action:none;">RELOAD</button>
+    <button id="jumpbtn" style="position:absolute;right:82px;bottom:calc(88px + var(--pad));width:56px;height:56px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#ffe6c9;font:800 11px/1.2 system-ui;letter-spacing:.06em;pointer-events:auto;touch-action:none;">JUMP</button>
+    <button id="gloobtn" style="position:absolute;right:82px;bottom:calc(212px + var(--pad));width:56px;height:56px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#ffc7e3;font:800 11px/1.2 system-ui;letter-spacing:.06em;pointer-events:auto;touch-action:none;">GLOO<br><span id="gloocount">0</span></button>
+    <button id="stancebtn" style="position:absolute;left:16px;bottom:calc(150px + var(--pad));width:56px;height:56px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,30,40,.62);color:#d8ffd8;font:800 10px/1.2 system-ui;letter-spacing:.04em;pointer-events:auto;touch-action:none;">STAND</button>
   `;
   document.body.appendChild(wrap);
   return {
