@@ -276,3 +276,32 @@ Frames on the branch: `v36-revenge-marker.png`, `v36-open-ground.png`, `v37-enem
 Deploy note: GitHub Pages serves a cached `index.html` for a minute or two after a commit, so a capture
 right after a version bump can silently load the previous build. Check the loaded script tag
 (`main.js?v=N`) before trusting a frame.
+
+## v38-v43: enemy colour, and the facades coded (1 Jan, late)
+
+Review #5 on the enemy tint: 20m "pass, narrowly", 34m "fail... what stands out most is the grey-blue
+helmet and the pink ring under him, not a warm body". Helmet "still wrong, same colour family as the
+player's helmet". Player "no - from behind the large red cape dominates". Their prescription: recolour the
+atlas itself, not the material colour, and ease the emissive back afterwards.
+
+What it took, in order:
+- v38/v39: material colour plus an emissive lift. Warmth went up but the helmet stayed blue-grey, because
+  the armour and helmet are LOW-SATURATION blue-grey: an HSL hue test skips them (delta under threshold),
+  and a colour multiply on blue-grey only greys it.
+- v41: built two recoloured copies of the atlas at load. Half-worked: only the merged body picked up the
+  map; the helmet and cape are separate meshes carrying their own materials.
+- v42: applied the recolour map to every mesh of the character. Player cape went teal, enemy still grey -
+  the hue-range test was still skipping the low-saturation armour.
+- v43: replaced the HSL shift with a straight channel remap (`recolourTexture`): for enemies, any pixel
+  that is not already warm goes orange-red; for the player, any warm pixel goes teal. This is the build
+  where the enemy reads golden-orange and the player reads teal. Emissive is still 0.35 as insurance.
+
+Facades are coded and live (v40 onwards) but NOT yet put to the team, per their request to settle enemy
+readability first. `buildFacades` adds instanced windows (12% lit), a door on each shaded face and a sign
+strip per building, and is included in `clearScene`.
+
+Lesson worth keeping: a material colour multiply cannot change hue on a desaturated texture, and any
+hue-based pixel test needs a low saturation threshold or it misses armour grey entirely.
+
+Frames: `v39-enemy-34m.png`, `v39-enemy-20m.png`, `v41-enemy-20m.png`, `v42-enemy-20m.png`,
+`v43-enemy-20m.png`, `v43-enemy-34m.png` (the last two are the current state).
