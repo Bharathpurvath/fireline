@@ -470,3 +470,43 @@ Work list in their order of priority:
 - Still to do from the verdict: the medkit's bold white cross (needs a second white instanced mesh, since
   the loot material tints every instance), and moving the two windows that crowd each door.
 - Frame: `v62-fixes.png` (working copy).
+
+## Team review #9 - fixes for #8 (Claude, claude.ai, 2 Jan 02:41)
+
+First follow-up round, two frames (the third failed to upload as a valid PNG, so they judged from the
+loot frame). Verbatim:
+
+> Fail: still foam, with big pale flat slabs and a smeared smooth-shaded crease in image 2, so try
+> IcosahedronGeometry(r, 1) with jittered vertices, flatShading: true, a darker warmer grey and a few
+> tufts at the base.
+>
+> Fail: at that shallow angle the cross is a white smear that could pass for a gun, so put a cross on all
+> four sides too, or float an upright icon above the box.
+>
+> Pass: the leaning, uneven blades read as grass, though there are too few clumps to break up the flat
+> ground.
+>
+> Barely, and no: the hoops show as faint dashes (probably poking through the barrel wall) and only one
+> thin crate line is visible, so make both near-black and much thicker, set them clearly proud of the
+> surface, and match the hoops' segment count and rotation to the barrel's.
+>
+> Yes, the building: one flat wall colour, frameless black rectangles for windows and a blank green sign,
+> so add window frames and sills, a darker band at the base and at each floor, and something on the sign.
+>
+> I'd fix the boulders and the building first, because they fill far more of the screen than the props.
+> Check the medkit on your actual phone, where it will look smaller than it does here.
+
+Chat: https://claude.ai/chat/0d424def-f6e8-3a9b-a6ac-74173b2069b4
+
+What landed from the previous round and what did not:
+- plinth under rocks removed, boulder base sunk, rock made of three lumps - still fails, and their fix is
+  specific: IcosahedronGeometry(r, 1), jittered vertices, flatShading, darker warmer grey, tufts at base.
+- medkit cross enlarged and lifted - fails at a shallow angle; they want a cross on all four sides or an
+  upright icon above the box.
+- tufts with lean and height jitter - pass, but they want more clumps.
+- barrel hoops and crate slats - barely visible: near-black, thicker, proud of the surface, hoop segments
+  matched to the barrel.
+- facades - through in #8, but now the wall reads flat: window frames and sills, a darker band at the base
+  and at each floor, something on the sign.
+
+Priority they set: boulders and building first, then props. The medkit gets checked on a real phone.
