@@ -231,3 +231,48 @@ ring/arrow is very thin.
 config-h belongs to another agent's Duolingo farm. The Fireline work now runs on **config-c**, which is
 signed in to both github.com and claude.ai (GitHub sign-in went through device verification by email
 code, read from bharathpurvath1234@gmail.com). Use config-c for deploys and captures from here on.
+
+## Review #4: ground passed, enemy tint found missing (1 Jan, night)
+
+Ground verdict, their words: "Pass. Image 2 reads as one continuous surface at normal viewing, so go on
+to facade detail." Numbers they measured: near ground 92.3 (was 97.5), far ground 84.4, walls 117-119,
+enemy 95. They flagged, without blocking, faint straight diagonal edges on the coarse layer, and asked for
+one frame with an enemy on open ground because enemy brightness sits close to the ground's.
+
+- v36 fixed the diagonal edges: the coarse layer's blobs were clipped at the canvas edge, so every tile
+  boundary drew a hard line. Blobs are now drawn wrapped across the edges, and that layer's texture is
+  rotated 30 deg so a residual seam cannot line up with the fine tile.
+- The red cone and minimap dot they saw in one frame and not the next are the revenge marker, not a
+  regression: it only exists on the bot that knocked you out last match. Proven by re-capturing v36 at the
+  identical pose with that bot set as previous killer (`v36-revenge-marker.png`).
+- v37: enemy tint was a real bug. `buildChars` tinted enemy bodies with a pale pastel set
+  (`0xf0d3c8, 0xdfe4f2, 0xe9dcc4, 0xd9e8dc`), so every bot rendered as the same grey knight as the player.
+  Now `0xffa15c, 0xff8a4c, 0xf59a6e, 0xffb877` on the same merged mesh, no extra draw calls.
+
+Enemy verdict after v37: 20m "pass, narrowly... the face and body read warm, but dark, and the helmet
+still looks mostly grey"; 34m "fail. I can find him, but not at a glance. He's a small dark smudge, close
+in brightness to the bushes."
+
+Their fix order for 34m: tint the helmet (top of the silhouette), add a modest emissive lift to the enemy
+material so lighting cannot crush it, move the player's cape off red so warm means enemy. Then re-shoot
+34m on a real phone and check greyscale, because red-on-green is weak for colour-blind players. Thin
+outline only as a last resort: an inverted hull costs an extra draw call and doubles triangles per bot.
+
+Fresh toy tells they listed, in their order: loot cubes read as placeholders (ammo crates, medkits, gun
+shapes); horizon is a flat line with a pink band and wants a distant hill/treeline ring; ground speckle
+repeats like dashes and wants larger dirt/dry patches plus instanced tufts; zone edge reads as hot pink
+paint on grass and wants a faint see-through wall; the player's gun is a black block. Facade pass should
+cover the grey slab.
+
+Main also added a vegetation pass (trees are flat-shaded cone-and-cylinder primitives, the most cartoonish
+thing in frame) to run after facades and before clutter, with a frame containing several trees.
+
+Queue from here: enemy emissive + helmet + cape, facades, vegetation, clutter and the loot/horizon/zone/
+gun items, character swap (ask main before any pack download), phone pass.
+
+Frames on the branch: `v36-revenge-marker.png`, `v36-open-ground.png`, `v37-enemy-20m-tint.png`,
+`v37-enemy-34m-tint.png`.
+
+Deploy note: GitHub Pages serves a cached `index.html` for a minute or two after a commit, so a capture
+right after a version bump can silently load the previous build. Check the loaded script tag
+(`main.js?v=N`) before trusting a frame.
