@@ -381,3 +381,11 @@ Three of the toy tells the team listed, done while the review queue waits on the
   ring as competing with the body; with the body now reading warm, the ring does not need to shout.
 
 Frame: `v57-clutter.png` (working copy).
+
+## Performance budget after the clutter pass (v57)
+
+Measured in the cloud browser at 1280x720: 31 draw calls, 126k triangles, 21 shader programs. The
+cloud browser rasterises in software, so the 3 fps it reports is not a device number and should not be
+quoted as one; the budget is the thing to judge, and 31 calls with 126k triangles is small for a
+mid-range phone. If a phone check later shows a frame rate problem, the levers in order are: shadow map
+size, the 2000 tuft instances (cheap but not free), and the tree foliage blobs.
