@@ -1,9 +1,9 @@
-import * as THREE from './three.module.min.js?v=59';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt, mulberry32 } from './sim.js?v=59';
-import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=59';
-import { GLTFLoader } from './GLTFLoader.js?v=59';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=59';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=59';
+import * as THREE from './three.module.min.js?v=62';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt, mulberry32 } from './sim.js?v=62';
+import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=62';
+import { GLTFLoader } from './GLTFLoader.js?v=62';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=62';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=62';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -101,7 +101,7 @@ function buildHorizon() {
   const H = [];
   for (let i = 0; i <= N; i++) {
     const a = (i % N) / N * Math.PI * 2;
-    const h = 7 + 6 * Math.sin(a * 3.1) + 4 * Math.sin(a * 7.7 + 1.3) + rnd() * 3.2;
+    const h = 6 + 5 * Math.sin(a * 3.1) + 3.4 * Math.sin(a * 7.7 + 1.3) + 2.6 * Math.sin(a * 23.0 + 0.7) + rnd() * 5.5;
     H.push(Math.max(3.5, h));
   }
   const pos = [], idx = [];
@@ -223,6 +223,7 @@ const tmpS = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const col = new THREE.Color();
 
+let rockBoxMesh = null;
 let obstaclesMesh = null, treesTrunk = null, treesLeaf = null, lootMesh = null, bushMesh = null, rockMesh = null, plinthMesh = null;
 let clutterBar = null, clutterPal = null, clutterCrate = null, tuftMesh = null;
 var horizonMesh;   // the distant treeline; follows the camera so it stays distant. No initialiser:
@@ -244,28 +245,29 @@ const PALETTE = {
 
 
 // facade detail: windows, doors and a sign strip, all instanced (one draw call each)
-let facadeWin = null, facadeDoor = null, facadeSign = null;
+let facadeWin = null, facadeDoor = null, facadeSign = null, capMesh = null;
 const SIGN_COLORS = [0xb4553f, 0x3f6b8a, 0x8a6b3f, 0x5a7a4a, 0x8a4a6a];
 
 function buildFacades(m) {
   const wins = [], doors = [], signs = [];
   for (const o of m.obstacles) {
-    if (o.kind !== 'building') continue;
-    if (o.h < 3.4 || o.w < 3 || o.d < 3) continue;
+    if (o.kind !== 'building' && o.kind !== 'container' && o.kind !== 'stall' && o.kind !== 'temple') continue;
+    if (o.h < 2.4 || o.w < 2.4 || o.d < 2.4) continue;
     const faces = [
       { n: [0, -1], width: o.w }, { n: [0, 1], width: o.w },
       { n: [-1, 0], width: o.d }, { n: [1, 0], width: o.d },
     ];
     for (const f of faces) {
       const alongX = f.n[0] === 0;
-      const usable = f.width - 2.2;
-      if (usable < 1.6) continue;
+      const usable = f.width - 1.9;
+      if (usable < 1.1) continue;
       const cols = Math.max(1, Math.round(usable / 3.2));
       const step = usable / cols;
       const ox = alongX ? 0 : f.n[0] * (o.w / 2 + 0.05);
       const oz = alongX ? f.n[1] * (o.d / 2 + 0.05) : 0;
+      const firstY = o.h < 4.4 ? Math.max(1.05, o.h * 0.42) : 2.0;
       for (let fi = 0; fi < 4; fi++) {
-        const y = 2.0 + fi * 2.4;
+        const y = firstY + fi * 2.4;
         if (y + 0.6 > o.h - 0.3) break;
         for (let ci = 0; ci < cols; ci++) {
           const t = -f.width / 2 + 1.1 + step * (ci + 0.5);
@@ -276,7 +278,7 @@ function buildFacades(m) {
         }
       }
       // door and sign only on the shaded faces, which is where the player usually looks
-      if (f.n[0] === -1 || f.n[1] === -1) {
+      if ((f.n[0] === -1 || f.n[1] === -1) && o.h >= 3.0 && f.width >= 3.0) {
         doors.push({ x: o.x + (alongX ? 0 : ox * 1.004), y: 1.15, z: o.z + (alongX ? oz * 1.004 : 0), nx: f.n[0], nz: f.n[1] });
         signs.push({
           x: o.x + (alongX ? 0 : ox * 1.01), y: 2.85, z: o.z + (alongX ? oz * 1.01 : 0),
@@ -309,6 +311,23 @@ function buildFacades(m) {
     scene.add(mesh);
   };
 
+  // parapet: a thin darker coping on top of every boxy structure, so a bare box still has an edge
+  const caps = m.obstacles.filter((o) => o.kind !== 'rock' && o.kind !== 'bund' && o.h >= 2);
+  if (caps.length) {
+    capMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0x8d877b }), caps.length);
+    caps.forEach((o, i) => {
+      tmpQ.identity();
+      tmpV.set(o.x, o.h + 0.09, o.z);
+      tmpS.set(o.w + 0.22, 0.18, o.d + 0.22);
+      tmpMat.compose(tmpV, tmpQ, tmpS);
+      capMesh.setMatrixAt(i, tmpMat);
+    });
+    capMesh.instanceMatrix.needsUpdate = true;
+    capMesh.castShadow = true;
+    capMesh.receiveShadow = true;
+    scene.add(capMesh);
+  }
+
   if (wins.length) {
     facadeWin = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.95, 1.15), matWhite(), wins.length);
     place(facadeWin, wins);
@@ -324,15 +343,37 @@ function buildFacades(m) {
 }
 
 function buildProps(m) {
-  // obstacles
-  obstaclesMesh = new THREE.InstancedMesh(boxGeo, matWhite(), m.obstacles.length);
-  m.obstacles.forEach((o, i) => {
+  // obstacles. Rocks are boulders: a flat grey box of a "rock" was the biggest remaining toy tell,
+  // so they get an irregular polyhedron instead. Collision still uses the box in sim.js.
+  const boxes = m.obstacles.filter((o) => o.kind !== 'rock');
+  const boulders = m.obstacles.filter((o) => o.kind === 'rock');
+  obstaclesMesh = new THREE.InstancedMesh(boxGeo, matWhite(), Math.max(1, boxes.length));
+  boxes.forEach((o, i) => {
     tmpV.set(o.x, o.h / 2, o.z);
     tmpS.set(o.w, o.h, o.d);
     tmpMat.compose(tmpV, tmpQ.identity(), tmpS);
     obstaclesMesh.setMatrixAt(i, tmpMat);
     obstaclesMesh.setColorAt(i, col.setHex(PALETTE[o.kind] || PALETTE.fallback));
   });
+  obstaclesMesh.count = boxes.length;
+  if (obstaclesMesh.instanceColor) obstaclesMesh.instanceColor.needsUpdate = true;
+  const rndR = mulberry32(31415);
+  const ROCK_COLS = [0x9b998f, 0x8e8c83, 0xa5a297, 0x918f86];
+  rockBoxMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.62, 0), matWhite(), Math.max(1, boulders.length));
+  boulders.forEach((o, i) => {
+    tmpQ.setFromAxisAngle(UP, rndR() * 6.28);
+    tmpV.set(o.x, o.h * 0.46, o.z);
+    tmpS.set(o.w * 0.82, o.h * 0.92, o.d * 0.82);
+    tmpMat.compose(tmpV, tmpQ, tmpS);
+    rockBoxMesh.setMatrixAt(i, tmpMat);
+    rockBoxMesh.setColorAt(i, col.setHex(ROCK_COLS[i % ROCK_COLS.length]));
+  });
+  rockBoxMesh.count = boulders.length;
+  rockBoxMesh.instanceMatrix.needsUpdate = true;
+  if (rockBoxMesh.instanceColor) rockBoxMesh.instanceColor.needsUpdate = true;
+  rockBoxMesh.castShadow = true;
+  rockBoxMesh.receiveShadow = true;
+  scene.add(rockBoxMesh);
   obstaclesMesh.instanceMatrix.needsUpdate = true;
   if (obstaclesMesh.instanceColor) obstaclesMesh.instanceColor.needsUpdate = true;
   obstaclesMesh.castShadow = true;
@@ -358,7 +399,7 @@ function buildProps(m) {
   // trees: a tapered bark trunk plus a cluster of faceted foliage blobs, so the crown
   // reads as leaves rather than as a single cone. All instanced: two draw calls.
   const BLOBS = 5;
-  const LEAF_COLS = [0x3d5c33, 0x47693a, 0x35502c, 0x516f3c];
+  const LEAF_COLS = [0x4a6b3c, 0x557844, 0x426036, 0x628a4a];
   treesTrunk = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.14, 0.28, 3.3, 6),
     new THREE.MeshLambertMaterial({ color: 0x6b4f32 }), m.trees.length);
@@ -377,7 +418,7 @@ function buildProps(m) {
     for (let b = 0; b < BLOBS; b++) {
       const ang = i * 1.7 + (b / BLOBS) * Math.PI * 2;
       const rad = (b === 0 ? 0 : 0.52 + 0.22 * ((i + b) % 3)) * s;
-      const r = (b === 0 ? 1.38 : 0.92 + 0.2 * ((i * 3 + b) % 4)) * s;
+      const r = (b === 0 ? 1.38 : 0.80 + 0.34 * ((i * 3 + b) % 4)) * s;
       const y = crown + (b === 0 ? 0.5 : (b % 2 ? -0.2 : 0.3)) * s;
       tmpQ.setFromAxisAngle(UP, ang * 1.9);
       tmpV.set(t.x + Math.cos(ang) * rad, y, t.z + Math.sin(ang) * rad);
@@ -445,8 +486,11 @@ function buildProps(m) {
     }
   }
   const BARREL_COLS = [0x8a5a3c, 0x4a6b7a, 0x6b7a4a, 0x8a8a86];
-  const barrelGeo = new THREE.CylinderGeometry(0.42, 0.42, 1.05, 10);
-  barrelGeo.translate(0, 0.525, 0);
+  const hoop = (y) => { const g = new THREE.CylinderGeometry(0.445, 0.445, 0.07, 10); g.translate(0, y, 0); return g; };
+  const barrelGeo = mergeGeometries([
+    new THREE.CylinderGeometry(0.42, 0.42, 1.05, 10).translate(0, 0.525, 0),
+    hoop(0.26), hoop(0.79),
+  ], false) || new THREE.CylinderGeometry(0.42, 0.42, 1.05, 10).translate(0, 0.525, 0);
   clutterBar = new THREE.InstancedMesh(barrelGeo, matWhite(), Math.max(1, bars.length));
   bars.forEach((b, i) => {
     tmpQ.setFromAxisAngle(UP, b.rot);
@@ -477,7 +521,14 @@ function buildProps(m) {
   clutterPal.castShadow = true;
   scene.add(clutterPal);
 
-  const crateClutterGeo = new THREE.BoxGeometry(0.72, 0.72, 0.72).translate(0, 0.36, 0);
+  const slat = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g; };
+  const crateClutterGeo = mergeGeometries([
+    new THREE.BoxGeometry(0.72, 0.72, 0.72).translate(0, 0.36, 0),
+    slat(0.76, 0.06, 0.76, 0, 0.72, 0),
+    slat(0.76, 0.06, 0.76, 0, 0.06, 0),
+    slat(0.06, 0.76, 0.06, -0.36, 0.36, -0.36), slat(0.06, 0.76, 0.06, 0.36, 0.36, -0.36),
+    slat(0.06, 0.76, 0.06, -0.36, 0.36, 0.36), slat(0.06, 0.76, 0.06, 0.36, 0.36, 0.36),
+  ], false) || new THREE.BoxGeometry(0.72, 0.72, 0.72).translate(0, 0.36, 0);
   clutterCrate = new THREE.InstancedMesh(crateClutterGeo, new THREE.MeshLambertMaterial({ color: 0x8a7a5c }), Math.max(1, cras.length));
   cras.forEach((b, i) => {
     tmpQ.setFromAxisAngle(UP, b.rot);
@@ -509,16 +560,25 @@ function buildProps(m) {
   ], false) || new THREE.ConeGeometry(0.05, 0.36, 3).translate(0, 0.18, 0);
   tuftMesh = new THREE.InstancedMesh(tuftGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), TUFT_N);
   const TUFT_COLS = [0x74823f, 0x7f8e48, 0x6b783a, 0x889550];
-  for (let i = 0; i < TUFT_N; i++) {
-    const x = -HALF + 20 + rndT() * (WORLD - 40);
-    const z = -HALF + 20 + rndT() * (WORLD - 40);
-    const sc = 0.7 + rndT() * 0.8;
-    tmpQ.setFromAxisAngle(UP, rndT() * 6.28);
-    tmpV.set(x, 0, z); tmpS.set(sc, sc * (0.8 + rndT() * 0.5), sc);
-    tmpMat.compose(tmpV, tmpQ, tmpS);
-    tuftMesh.setMatrixAt(i, tmpMat);
-    tuftMesh.setColorAt(i, col.setHex(TUFT_COLS[i % TUFT_COLS.length]));
+  // clumps of 3-5, not evenly scattered single spikes: grass grows in patches
+  let tn = 0;
+  for (let c = 0; c < 460 && tn < TUFT_N; c++) {
+    const cx = -HALF + 20 + rndT() * (WORLD - 40);
+    const cz = -HALF + 20 + rndT() * (WORLD - 40);
+    const n = 3 + Math.floor(rndT() * 3);
+    for (let k = 0; k < n && tn < TUFT_N; k++) {
+      const x = cx + (rndT() - 0.5) * 1.2;
+      const z = cz + (rndT() - 0.5) * 1.2;
+      const sc = 0.62 + rndT() * 0.62;
+      tmpQ.setFromAxisAngle(UP, rndT() * 6.28);
+      tmpV.set(x, 0, z); tmpS.set(sc, sc * (0.8 + rndT() * 0.5), sc);
+      tmpMat.compose(tmpV, tmpQ, tmpS);
+      tuftMesh.setMatrixAt(tn, tmpMat);
+      tuftMesh.setColorAt(tn, col.setHex(TUFT_COLS[tn % TUFT_COLS.length]));
+      tn++;
+    }
   }
+  tuftMesh.count = tn;
   tuftMesh.instanceMatrix.needsUpdate = true;
   if (tuftMesh.instanceColor) tuftMesh.instanceColor.needsUpdate = true;
   scene.add(tuftMesh);
@@ -940,7 +1000,7 @@ function lootColor(it) {
 
 function clearScene() {
   clearChars();
-  for (const obj of [obstaclesMesh, treesTrunk, treesLeaf, lootMesh, shadowMesh, ringMesh, glooMesh, zoneWall, zoneRing, nextRing, tracerLines, bushMesh, rockMesh, plinthMesh, clutterBar, clutterPal, clutterCrate, tuftMesh, facadeWin, facadeDoor, facadeSign, ...Object.values(lootByKind).map((k) => k.mesh)]) {
+  for (const obj of [obstaclesMesh, treesTrunk, treesLeaf, lootMesh, shadowMesh, ringMesh, glooMesh, zoneWall, zoneRing, nextRing, tracerLines, bushMesh, rockMesh, plinthMesh, clutterBar, clutterPal, clutterCrate, tuftMesh, rockBoxMesh, facadeWin, facadeDoor, facadeSign, capMesh, ...Object.values(lootByKind).map((k) => k.mesh)]) {
     if (obj) { scene.remove(obj); if (obj.geometry !== boxGeo) obj.geometry.dispose(); }
   }
 }
