@@ -453,3 +453,20 @@ Work list in their order of priority:
 5. Treeline: roughen the top edge so it reads as trees, not hills.
 6. Facades: move the two windows crowding each door, give the sign depth so it reads as an awning.
 7. Vegetation: vary the blob sizes more, lighten the darker green.
+
+## v60-v62: the team's fix list, first pass
+
+- v60: every boxy structure now gets windows (not just tall `building` kinds), and every box gets a
+  darker parapet coping along its top edge. The small window/first-floor numbers are derived from the
+  block height, so a 2.5m shed gets one row at 1.05m rather than a row at 2.0m that pokes out the top.
+  Doors and signs only go on blocks at least 3m tall and 3m wide.
+- v61: the "blank grey blocks" the team called the biggest remaining toy tell turned out to be `rock`
+  obstacles - boxes 5-9m across, 2.8-4m tall, painted flat grey. They are now dodecahedron boulders with
+  per-rock rotation and four stone tones. Collision still uses the box in sim.js, unchanged.
+- v62: tufts grow in clumps of 3-5 (460 clumps, up to 2000 blades) instead of evenly scattered singles;
+  barrels got two hoops; crates got plank slats on top, bottom and corners; the treeline ridge gained a
+  high-frequency component so its top is ragged; the tree greens are lighter and the crown blobs vary
+  more in size.
+- Still to do from the verdict: the medkit's bold white cross (needs a second white instanced mesh, since
+  the loot material tints every instance), and moving the two windows that crowd each door.
+- Frame: `v62-fixes.png` (working copy).
