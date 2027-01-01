@@ -366,3 +366,18 @@ spends.
 - Lesson: a module-scope call cannot assign to a `let` declared further down the file (temporal dead
   zone). v50 called `buildHorizon()` above the declaration of `horizonRing`, the module threw on load,
   and the page sat on LOADING with `__fireline` undefined. Keep the mesh local to the builder.
+
+## v56-v57: zone edge, held gun, marker rings (1 Jan, late)
+
+Three of the toy tells the team listed, done while the review queue waits on the claude.ai cap:
+
+- Zone edge (v56): the ground line was a 0.85-opacity hot pink ring 1.5% of the radius thick, which read
+  as paint on the grass. It is now a 0.28-opacity thin line in a softer pink, and the curtain wall went
+  from 0.55 to 0.32 opacity.
+- Held gun (v56): the player's weapon was one black box. It is now five boxes - receiver, barrel,
+  magazine, stock and grip - in a lighter gunmetal, so the silhouette reads as a firearm at hip scale.
+- Marker rings (v57): the ring under each character was 0.75 opacity and 22cm wide. Both rings are now
+  0.45 opacity and thinner, enemy in a softer red, player in a softer cyan. The team flagged the enemy
+  ring as competing with the body; with the body now reading warm, the ring does not need to shout.
+
+Frame: `v57-clutter.png` (working copy).
