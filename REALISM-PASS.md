@@ -149,3 +149,44 @@ Claude's file input is hidden and not reachable by ref. What works:
    `[contenteditable=true]` composer. Then `document.execCommand('insertText', false, brief)`.
 3. Verify the composer shows exactly the intended thumbnails before sending (a draft persists across
    navigations, so pastes accumulate - clear with the chips' remove buttons plus select-all/delete).
+
+
+## v30 and v31 - wall colour, plinth, tone mapping (1 Jan, evening)
+
+- v30: `THREE.NoToneMapping` set explicitly, solid palette lightened, plinth 0.2m at 0.45x its wall
+  colour in linear space (about 0.7x as seen). Deployed to staging, reviewed, verdict: pass on lighting.
+- v31: container albedo `0xe0ac7a` and hemisphere 2.2 -> 3.2. Measured on the shaded container face in
+  the review frame: RGB (142,118,97), luminance 121.6 - the team asked for (140,118,96) / ~121.
+  Clipped pixels in the 3D region: 0.01%. Albedo alone could not reach the target (the red channel
+  saturated), which is why the fill light had to come up as well.
+- Both deployed to `fireline-dev` main and committed here; git blob shas matched on both.
+- review frame: `after-v31-enemy-25m.png` (and `after-v30-enemy-25m.png`, `after-v30-enemy-25m-oldwalls.png`)
+
+## Team review #3 (Claude, claude.ai config-c, 1 Jan) - lighting PASSED
+
+> Pass, narrowly. Carry on with the ground and facade pass.
+>
+> 1. Readability. The enemy reads in image 1. The torso-to-wall contrast ratio is about 1.4:1, against
+> about 1.04:1 in v29, where the body nearly merges with the wall. The weak spot is the helmet, which has
+> the same luminance as the wall (89) and separates by blue-grey against orange alone. At about 48px tall,
+> the enemy will be only 4-5mm high on a phone, so check it on a real device.
+>
+> 2. Wall value. Make it both lighter and less saturated, and aim the shaded face at RGB (140,118,96),
+> luminance about 121. Keep it a warm tan, because the enemy is a cool grey.
+>
+> 3. Other things to fix, most important first: No crosshair is visible in either frame - if aiming is
+> manual and it is not just hidden in this state, add one. HUD small text, especially the HP/armour line
+> and the ammo counter, will be barely legible on a phone: about 1.5x bigger, with a backing panel.
+> Bottom corners hold health and ammo, where thumbs usually rest - check them with the touch controls on.
+> The blue loot cube catches the eye more than the enemy does; keep it less prominent than enemies.
+> The enemy marker ring and arrow are very thin; enlarging the arrow is the cheapest next fix.
+
+Confirmed in the source: there is no crosshair element at all (only `aimAssist`), and HUD type runs at
+10-13px, so both of those points are real.
+
+## Next
+
+1. Ground and facade pass: two-scale ground texture, facade detail, wall hue a little less saturated.
+2. Crosshair, HUD type at ~1.5x with backing panels, quieter loot cube, thicker enemy marker.
+3. Clutter, then the character swap (tell the parent before any pack download; Mixamo ruled out).
+4. Phone viewport pass, checking the enemy at phone size and the touch controls in the bottom corners.
