@@ -389,3 +389,24 @@ cloud browser rasterises in software, so the 3 fps it reports is not a device nu
 quoted as one; the budget is the thing to judge, and 31 calls with 126k triangles is small for a
 mid-range phone. If a phone check later shows a frame rate problem, the levers in order are: shadow map
 size, the 2000 tuft instances (cheap but not free), and the tree foliage blobs.
+
+## v58-v59: the treeline ring follows the camera, and a feature check
+
+- v58/v59: the ring was centred on the world origin, so a player near the map edge saw it only about
+  55m away, where it read as a giant dark hill filling a third of the frame. It now follows the camera
+  in x and z every frame, so it is always 178m out and always reads as distance.
+- Two bugs in a row, both worth remembering. v58 changed nothing because the handle was declared as
+  `var horizonMesh = null` *below* the `buildHorizon()` call: the assignment inside the builder ran
+  first, then the declaration statement executed and wiped it back to null. `var horizonMesh;` with no
+  initialiser fixes it. Same family as the v50 TDZ bug: module-scope order of execution, not logic.
+- Frame: `v59-horizon-edge.png` (working copy), taken from (-140,-120), the worst case for the old ring.
+
+### Feature check, driven on staging at v57 (1 Jan, late)
+
+- Glider drop: match starts in phase `drop`, player `gliding` true, y 61.4 at 1.8s. Works.
+- Gloo walls: pressing g on the ground deploys one, the counter drops 3 to 2, the wall renders, the
+  "Gloo wall up" chip shows. Pressing g while still gliding does nothing, which is the intended guard.
+- Minimap: 132x132 canvas, fully painted, zone circle and area name drawn.
+- Revenge marker: needs a previous match where a bot knocked the player out, so it cannot be exercised
+  on a fresh profile. Forced `match.revengeId` to a live bot and the red dot appears on the minimap, so
+  the draw path works; the end-of-match bookkeeping that sets it is unverified until a real loss.
