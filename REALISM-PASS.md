@@ -203,3 +203,31 @@ line. Verified on the staging page in the review pose.
 
 Still open from the team's list: the loot cube draws more attention than the enemy, and the enemy marker
 ring/arrow is very thin.
+
+
+## v32: loot and enemy marker (1 Jan, evening)
+
+- Loot colours muted and the box shrunk 0.55 -> 0.46m, so a pickup never out-shouts an enemy. Ammo/rare
+  weapon 0x62b6ff -> 0x4a7fa8, common weapon 0xdfe6ee -> 0xb9c0c6, medkit 0x53e08a -> 0x4a9e6b,
+  gloo 0xff7ab8 -> 0xb85c8a. Measured in frame: loot cube (98,182,255) -> (52,96,142).
+- Enemy ground ring 0.62-0.74 -> 0.58-0.80, revenge arrow cone 0.16x0.34 -> 0.26x0.52 at y 2.55.
+  Measured: arrow now 9x7 px at 25m. The arrow only exists on the revenge target, which is set from
+  `profile.lastKiller` when a match starts, so it needs a previous death to appear.
+
+## v33-v35: ground pass, two scales (1 Jan, evening)
+
+- Fine scale: ground canvas 512 -> 1024, richer palette, dirt + lush/dry grass patches, 26k grain marks,
+  tile length 26m -> 34m.
+- Coarse scale: a second plane 12mm above the ground with a 512 blotch texture repeating every 220m,
+  Lambert, transparent, polygonOffset, so the 34m tiling does not read as a grid.
+- v33's first overlay was far too strong and turned the ground almost black (mean luminance 45). v34 cut
+  the blob alpha to 0.16/0.13 with 46 blobs and opacity 0.75. v35 raised the base to `#66744a` and
+  opacity to 0.55. Result: ground mean luminance 92.5 against 99.0 before the pass, sd 19.2, with visible
+  large-scale patches. Frame: `after-v35-ground.png`.
+- Facade detail is still to do.
+
+## Browser config change (1 Jan)
+
+config-h belongs to another agent's Duolingo farm. The Fireline work now runs on **config-c**, which is
+signed in to both github.com and claude.ai (GitHub sign-in went through device verification by email
+code, read from bharathpurvath1234@gmail.com). Use config-c for deploys and captures from here on.
