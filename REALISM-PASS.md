@@ -332,3 +332,37 @@ send them.
 Still to do after reviews: clutter and the loot/horizon/zone/gun items from the team's toy-tell list,
 character swap (ask main before any pack download), phone pass, then the guest mode and Google sign-in
 items from the original brief.
+
+## Asset licences (checked before use)
+
+Rule from main: free packs only; the licence must allow commercial use and redistribution in a public
+project; record the licence and the source here. No paid packs, no signup that needs a card, nothing that
+spends.
+
+- **KayKit : Adventurers Character Pack 1.0** - Kay Lousberg (KayKit), pack creation date 13/03/2023.
+  Licence: Creative Commons Zero v1.0 Universal (CC0), a public-domain dedication: free for personal,
+  educational and commercial use, no attribution required, redistribution allowed. The only ask on the
+  pack page is not to resell unmodified copies of the pack or claim it as your own; the game uses
+  modified and merged meshes and does not resell the pack.
+  Sources checked 1 Jan 2027: https://kaylousberg.itch.io/kaykit-adventurers (page text "Free for
+  personal and commercial use, no attribution required. (CC0 Licensed)", asset license field
+  "Creative Commons Zero v1.0 Universal"), https://kaylousberg.com/game-assets/characters-adventurers,
+  and the licence text shipped inside the pack, committed here as `kaykit-LICENSE.txt`.
+  Files used: `knight.glb` only, the Knight character. The sword and shield meshes are dropped at load.
+  `main.js` loads it with `GLTFLoader` and gives each side its own recoloured atlas (enemy warm, player
+  teal).
+- No other third-party art is in the project. `three.module.min.js`, `GLTFLoader.js`, `SkeletonUtils.js`
+  and `BufferGeometryUtils.js` are MIT-licensed three.js files, committed here.
+
+## v47-v55: loot models, clutter, horizon and tufts (1 Jan, late)
+
+- v47-v49: one model per pickup kind instead of a single cube - pistol, ammo crate, medkit, gloo
+  canister, armour plate. Frames `v49-loot-close.png` and `v49-loot-wide.png` (working copies only: the
+  GitHub upload page would not finish a binary upload, so they are not on this branch yet).
+- v50-v55: a distant treeline ring at 178m just inside the fog, because the horizon was a flat line with
+  a pink band; instanced grass tufts (four tapered blades per tuft, 2000 of them); and clutter clustered
+  on building corners (barrels, pallets, crates), because a prop on a random face is often hidden behind
+  the wall. Frames `v55-clutter.png` and `v55-horizon-tufts.png`.
+- Lesson: a module-scope call cannot assign to a `let` declared further down the file (temporal dead
+  zone). v50 called `buildHorizon()` above the declaration of `horizonRing`, the module threw on load,
+  and the page sat on LOADING with `__fireline` undefined. Keep the mesh local to the builder.
