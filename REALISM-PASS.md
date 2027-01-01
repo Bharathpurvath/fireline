@@ -305,3 +305,30 @@ hue-based pixel test needs a low saturation threshold or it misses armour grey e
 
 Frames: `v39-enemy-34m.png`, `v39-enemy-20m.png`, `v41-enemy-20m.png`, `v42-enemy-20m.png`,
 `v43-enemy-20m.png`, `v43-enemy-34m.png` (the last two are the current state).
+
+## v44-v46: enemy brightness closed, facades and vegetation (1 Jan, night)
+
+Enemy brightness: v44 lightened the warm remap so the texture carries brightness as well as hue.
+Team verdict: "34m passes on the desktop frame... He reads as a figure on both colour and brightness."
+Their measurement 1.22:1 (their mask), linear-light 1.48:1. Emissive stays at 0.35; 0.5 measured no
+better because the emissive colour is dark, so the extra 0.15 intensity adds only about (9,4,1).
+Phone check stays open and needs the user's device; I cannot run it and will not claim it.
+
+Facades (v40, review pending): instanced windows on a 2.4m/3.2m grid with 12% lit warm, a door on each
+shaded face, a sign strip per building. Three extra draw calls for the whole map; included in clearScene.
+Frame v44-facades.png. Not yet through review.
+
+Vegetation (v45-v46): the cone-and-cylinder trees are gone. Each tree is a tapered bark trunk plus five
+faceted (flat-shaded) foliage blobs clustered around the crown, with per-tree scale, rotation and two
+greens, all instanced - two draw calls for all 90 trees. v45 had smooth crowns; v46 added flat shading,
+slimmer taller trunks and slightly smaller crowns, which is the version worth reviewing. Frames
+v46-trees-open.png and v46-trees-close.png.
+
+Blocker: the review plan (claude.ai free) hit its 5-hour message cap at 22:50 on 1 Jan and resets at 02:00.
+Both reviews (facades, vegetation) are written and their frames are committed; paste scripts are ready at
+/workspace/cmp/paste_facades.js and /workspace/cmp/paste_veg.js. A one-shot wake is set for 02:05 to
+send them.
+
+Still to do after reviews: clutter and the loot/horizon/zone/gun items from the team's toy-tell list,
+character swap (ask main before any pack download), phone pass, then the guest mode and Google sign-in
+items from the original brief.
