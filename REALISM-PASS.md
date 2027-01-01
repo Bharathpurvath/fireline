@@ -267,8 +267,18 @@ cover the grey slab.
 Main also added a vegetation pass (trees are flat-shaded cone-and-cylinder primitives, the most cartoonish
 thing in frame) to run after facades and before clutter, with a frame containing several trees.
 
-Queue from here: enemy emissive + helmet + cape, facades, vegetation, clutter and the loot/horizon/zone/
-gun items, character swap (ask main before any pack download), phone pass.
+Queue from here (superseded by the later sections in this file, kept so the plan reads in order):
+enemy emissive + helmet + cape, facades, vegetation, clutter and the loot/horizon/zone/gun items,
+character swap (ask main before any pack download), phone pass.
+
+Where it actually stands as of 2 Jan 01:30 IST, build v59 on staging and on this branch:
+done - enemy readability (v43-v44), facades (v40/v44), vegetation (v45-v46), loot models (v47-v49),
+clutter/horizon/tufts (v50-v55), zone edge and held gun (v56), marker rings (v57), treeline follows the
+camera (v58-v59), character swap to the KayKit knight (licence recorded above).
+open - the team's verdicts on facades, vegetation, loot and clutter (one consult queued for 02:05 once
+the claude.ai cap resets at 02:00); the 34m enemy check on a real phone, which needs the user's device;
+Google sign-in, which needs a Firebase config from the user's own account (see the auth note in the
+report to main); sound, which has not been touched in this pass.
 
 Frames on the branch: `v36-revenge-marker.png`, `v36-open-ground.png`, `v37-enemy-20m-tint.png`,
 `v37-enemy-34m-tint.png`.
