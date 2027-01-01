@@ -420,3 +420,36 @@ size, the 2000 tuft instances (cheap but not free), and the tree foliage blobs.
 - Revenge marker: needs a previous match where a bot knocked the player out, so it cannot be exercised
   on a fresh profile. Forced `match.revengeId` to a live bot and the red dot appears on the minimap, so
   the draw path works; the end-of-match bookkeeping that sets it is unverified until a real loss.
+
+## Team review #8 - facades, vegetation, loot, clutter (Claude, claude.ai, 2 Jan 02:15)
+
+Six images in one consult, four sections. Their words, verbatim:
+
+> Section 1, facades: pass. Keep the grid (it suits a block like this) and the sign colour, but drop or
+> shift the two windows crowding the door and give the sign some depth so it reads as an awning.
+>
+> Section 2, vegetation: pass. Crowns are close enough (vary blob size a bit more and lighten the darker
+> green), and the trunks don't need branches or bark.
+>
+> Section 3, loot: pistol passes, medkit fails. The gun silhouette is clear, but the medkit is still a
+> teal box and needs a bold white cross on top (I can't judge armour or gloo from image 4).
+>
+> Section 4, horizon and clutter: horizon passes, tufts and clutter fail. The ring reads as distant hills
+> more than treeline (roughen its top), the tufts look like lone spikes (group them in clumps of 3-5),
+> and the barrel and crate still look like primitives (add bands and slats, in groups of 2-3).
+>
+> Biggest remaining toy tell: the blank grey blocks, which now look unfinished beside the windowed
+> buildings, so I'd fix those before the zone stripe or the gun.
+
+Chat: https://claude.ai/chat/de91b8da-0bad-3a69-9799-60d95f503440
+Frames sent: v44-facades, v46-trees-open, v46-trees-close, v49-loot-close, v55-clutter,
+v55-horizon-tufts.
+
+Work list in their order of priority:
+1. The blank grey blocks - the plain obstacle boxes that got no facade treatment. Biggest tell.
+2. Medkit: a bold white cross on the lid.
+3. Tufts: clumps of 3-5 instead of lone spikes.
+4. Barrels get bands, crates get slats, and they stand in groups of 2-3.
+5. Treeline: roughen the top edge so it reads as trees, not hills.
+6. Facades: move the two windows crowding each door, give the sign depth so it reads as an awning.
+7. Vegetation: vary the blob sizes more, lighten the darker green.
