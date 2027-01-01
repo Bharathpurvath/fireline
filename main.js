@@ -1,9 +1,9 @@
-import * as THREE from './three.module.min.js?v=50';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt, mulberry32 } from './sim.js?v=50';
-import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=50';
-import { GLTFLoader } from './GLTFLoader.js?v=50';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=50';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=50';
+import * as THREE from './three.module.min.js?v=55';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt, mulberry32 } from './sim.js?v=55';
+import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=55';
+import { GLTFLoader } from './GLTFLoader.js?v=55';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=55';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=55';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -117,9 +117,9 @@ function buildHorizon() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  horizonRing = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x4e6b52, side: THREE.DoubleSide }));
-  horizonRing.frustumCulled = false;
-  scene.add(horizonRing);
+  const ring = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x4e6b52, side: THREE.DoubleSide }));
+  ring.frustumCulled = false;
+  scene.add(ring);
 }
 buildHorizon();
 
@@ -222,7 +222,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const col = new THREE.Color();
 
 let obstaclesMesh = null, treesTrunk = null, treesLeaf = null, lootMesh = null, bushMesh = null, rockMesh = null, plinthMesh = null;
-let clutterBar = null, clutterPal = null, clutterCrate = null, tuftMesh = null, horizonRing = null;
+let clutterBar = null, clutterPal = null, clutterCrate = null, tuftMesh = null;
 const lootByKind = {};   // kind -> { mesh, cap }
 let shadowMesh = null, ringMesh = null, glooMesh = null;
 const MAX_GLOO = 14;
@@ -420,26 +420,29 @@ function buildProps(m) {
   // downstream of this point is unchanged.
   const rndC = mulberry32(7777);
   const bars = [], pals = [], cras = [];
+  const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
   for (const o of m.obstacles) {
     if (o.kind !== 'building' && o.kind !== 'container' && o.kind !== 'stall') continue;
-    const n = 1 + Math.floor(rndC() * 3);
-    for (let i = 0; i < n; i++) {
-      const side = Math.floor(rndC() * 4);
-      const alongX = side < 2;
-      const span = alongX ? o.w : o.d;
-      const off = (alongX ? o.d : o.w) / 2 + 0.55 + rndC() * 0.9;
-      const t = (rndC() - 0.5) * span * 0.8;
-      const x = o.x + (alongX ? t : (side === 2 ? -off : off));
-      const z = o.z + (alongX ? (side === 0 ? -off : off) : t);
-      const pick = rndC();
-      if (pick < 0.42) bars.push({ x, z, rot: rndC() * 6.28 });
-      else if (pick < 0.74) pals.push({ x, z, rot: Math.floor(rndC() * 4) * Math.PI / 2 });
-      else cras.push({ x, z, rot: Math.floor(rndC() * 4) * Math.PI / 2, s: 0.75 + rndC() * 0.5 });
+    // cluster the props on the corners: a corner is visible from any side, where a prop on a
+    // random face is often behind the wall
+    for (const [sx, sz] of CORNERS) {
+      if (rndC() > 0.75) continue;
+      const cx = o.x + sx * (o.w / 2 + 0.7 + rndC() * 1.0);
+      const cz = o.z + sz * (o.d / 2 + 0.7 + rndC() * 1.0);
+      const n = 1 + Math.floor(rndC() * 2);
+      for (let i = 0; i < n; i++) {
+        const x = cx + (rndC() - 0.5) * 1.5;
+        const z = cz + (rndC() - 0.5) * 1.5;
+        const pick = rndC();
+        if (pick < 0.45) bars.push({ x, z, rot: rndC() * 6.28 });
+        else if (pick < 0.75) pals.push({ x, z, rot: Math.floor(rndC() * 4) * Math.PI / 2 });
+        else cras.push({ x, z, rot: Math.floor(rndC() * 4) * Math.PI / 2, s: 0.75 + rndC() * 0.5 });
+      }
     }
   }
   const BARREL_COLS = [0x8a5a3c, 0x4a6b7a, 0x6b7a4a, 0x8a8a86];
-  const barrelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.92, 10);
-  barrelGeo.translate(0, 0.46, 0);
+  const barrelGeo = new THREE.CylinderGeometry(0.42, 0.42, 1.05, 10);
+  barrelGeo.translate(0, 0.525, 0);
   clutterBar = new THREE.InstancedMesh(barrelGeo, matWhite(), Math.max(1, bars.length));
   bars.forEach((b, i) => {
     tmpQ.setFromAxisAngle(UP, b.rot);
@@ -486,13 +489,22 @@ function buildProps(m) {
   // grass tufts: two crossed blades per instance; a tuft inside a building is fully enclosed,
   // so no collision test is needed
   const rndT = mulberry32(4242);
-  const TUFT_N = 900;
+  const TUFT_N = 2000;
+  // each tuft is four tapered blades, so the silhouette is pointed like grass instead of a flat card
+  const blade = (dx, dz, tilt, h) => {
+    const g = new THREE.ConeGeometry(0.05, h, 3);
+    g.translate(0, h / 2, 0);
+    g.rotateZ(tilt);
+    g.rotateY(dx * 2.1 + dz * 0.7);
+    g.translate(dx * 0.11, 0, dz * 0.11);
+    return g;
+  };
   const tuftGeo = mergeGeometries([
-    new THREE.PlaneGeometry(0.52, 0.5).translate(0, 0.25, 0),
-    new THREE.PlaneGeometry(0.52, 0.5).rotateY(Math.PI / 2).translate(0, 0.25, 0),
-  ], false) || new THREE.PlaneGeometry(0.52, 0.5).translate(0, 0.25, 0);
-  tuftMesh = new THREE.InstancedMesh(tuftGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }), TUFT_N);
-  const TUFT_COLS = [0x74804a, 0x67763f, 0x83914f, 0x5d6b39];
+    blade(0, 0, 0, 0.38), blade(1, 0, 0.30, 0.29),
+    blade(-1, 0, -0.26, 0.31), blade(0, 1, 0.22, 0.27),
+  ], false) || new THREE.ConeGeometry(0.05, 0.36, 3).translate(0, 0.18, 0);
+  tuftMesh = new THREE.InstancedMesh(tuftGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), TUFT_N);
+  const TUFT_COLS = [0x74823f, 0x7f8e48, 0x6b783a, 0x889550];
   for (let i = 0; i < TUFT_N; i++) {
     const x = -HALF + 20 + rndT() * (WORLD - 40);
     const z = -HALF + 20 + rndT() * (WORLD - 40);
