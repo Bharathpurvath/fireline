@@ -190,3 +190,16 @@ Confirmed in the source: there is no crosshair element at all (only `aimAssist`)
 2. Crosshair, HUD type at ~1.5x with backing panels, quieter loot cube, thicker enemy marker.
 3. Clutter, then the character swap (tell the parent before any pack download; Mixamo ruled out).
 4. Phone viewport pass, checking the enemy at phone size and the touch controls in the bottom corners.
+
+
+## HUD and crosshair (v31, same deploy)
+
+There was no crosshair in the source at all, so one is now in `index.html`: a small white cross with a
+hot-orange centre dot at screen centre, which is where the shot ray goes (`updateCamera` fires along the
+camera's forward vector). HUD small text went up about 1.5x with backing panels: HP/armour 11 -> 15px on
+a translucent panel with `white-space: nowrap`, weapon name 12 -> 13px on a panel, ammo sub-label
+13 -> 16px, area name 10 -> 12px, kill feed 12 -> 13px, and `#vitals` widened so the HP line stays on one
+line. Verified on the staging page in the review pose.
+
+Still open from the team's list: the loot cube draws more attention than the enemy, and the enemy marker
+ring/arrow is very thin.
