@@ -510,3 +510,36 @@ What landed from the previous round and what did not:
   and at each floor, something on the sign.
 
 Priority they set: boulders and building first, then props. The medkit gets checked on a real phone.
+
+## Team review #10 - boulders, building, medkit (Claude, claude.ai, 2 Jan 03:46)
+
+> Pass. Both read as rocks, especially in image 2 with the shadow under it, though the clean bottom edge
+> would look more bedded-in with a few tufts against it.
+>
+> Pass, narrowly. The sills and bands give it depth, but I can't make out the light frames even close up,
+> so check that they aren't buried in the wall or too close to its colour.
+>
+> Pass for the one at the right edge, where the green box and white cross are clear, but that's fairly
+> close range, and the small teal shape near the far building is unreadable if it's a medkit too.
+>
+> The small pale object left of centre in image 2 (around x 455, y 412), which looks like a stray or
+> floating piece of geometry; if it's loot, give it a clearer shape, a ground shadow or a pickup ring.
+
+Chat: https://claude.ai/chat/c07d38ed-6a59-3a00-9b5c-ec840a09dc67
+Frames: v68-building, v68-loot.
+
+## v65-v69: boulders, building depth, medkit cross, loot on the ground
+
+- v65/v66: rocks became IcosahedronGeometry(0.62, 1) with jittered corners, flat shading and warmer,
+  darker stone tones. The first cut jittered each triangle corner separately, which tore the surface into
+  spikes; jittering each *unique* corner once (quantised position key) fixed it. Base sunk to 0.30h so no
+  cut edge shows at the grass line.
+- v65: window frames, sills, a base band, a band at each floor line, and a light bar on the sign.
+- v67/v68: the frames were first drawn 0.3mm behind the glass and 0.05m off the wall, which buried them;
+  and before that they were in front of the glass and turned every window pale. They now sit 0.02m off
+  the wall, 0.03m behind the glass.
+- v65: medkit cross on the lid and on all four sides, carried by the cross geometry itself.
+- v69: loot was floating at 0.62m with a 0.09m bob, which is what the team saw as a stray pale object;
+  it now sits at 0.17m with a 0.03m bob, so pickups rest on the grass.
+- Team verdicts: boulders pass, building passes narrowly, medkit passes at close range. Their next ask is
+  a ground shadow or pickup ring for loot, and tufts against the boulder base.
