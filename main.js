@@ -1,9 +1,9 @@
-import * as THREE from './three.module.min.js?v=24';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt } from './sim.js?v=24';
-import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=24';
-import { GLTFLoader } from './GLTFLoader.js?v=24';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=24';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=24';
+import * as THREE from './three.module.min.js?v=25';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt } from './sim.js?v=25';
+import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=25';
+import { GLTFLoader } from './GLTFLoader.js?v=25';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=25';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=25';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -236,15 +236,15 @@ function buildProps(m) {
   wallCanvas.width = 4; wallCanvas.height = 64;
   const wg = wallCanvas.getContext('2d');
   const wgrad = wg.createLinearGradient(0, 0, 0, 64);
-  wgrad.addColorStop(0, 'rgba(255,45,85,0.05)');
-  wgrad.addColorStop(0.55, 'rgba(255,45,85,0.45)');
-  wgrad.addColorStop(1, 'rgba(255,45,85,0.85)');
+  wgrad.addColorStop(0, 'rgba(255,45,85,0)');
+  wgrad.addColorStop(0.65, 'rgba(255,45,85,0.22)');
+  wgrad.addColorStop(1, 'rgba(255,45,85,0.75)');
   wg.fillStyle = wgrad;
   wg.fillRect(0, 0, 4, 64);
   const wallTex = new THREE.CanvasTexture(wallCanvas);
   zoneWall = new THREE.Mesh(
     new THREE.CylinderGeometry(1, 1, 1, 72, 1, true),
-    new THREE.MeshBasicMaterial({ map: wallTex, color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, fog: false })
+    new THREE.MeshBasicMaterial({ map: wallTex, color: 0xffffff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, fog: false })
   );
   zoneWall.frustumCulled = false;
   scene.add(zoneWall);
@@ -521,7 +521,7 @@ const touch = { stickId: null, stickX: 0, stickY: 0, originX: 0, originY: 0, fir
 let mouseFire = false;
 let wantReload = false, wantHeal = false;
 let wantJump = false, wantCrouch = false, wantProne = false, wantStand = false, wantGloo = false;
-let prevBullets = 0;
+let prevBullets = 0, lastHitMarker = 0, zoneWarned = false;
 let frameAvg = 16, pixelRatioStep = 0;
 let ended = false;
 let camPos = new THREE.Vector3(0, 8, 12);
@@ -677,6 +677,25 @@ function initAudio() {
   noiseBuf = actx.createBuffer(1, len, actx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+}
+function sfxWeapon(id) {
+  const tone = { pistol: 1200, smg: 1500, shotgun: 700, rifle: 1000 }[id] || 1200;
+  const dur = { pistol: 0.12, smg: 0.07, shotgun: 0.2, rifle: 0.1 }[id] || 0.12;
+  if (!actx || actx.state !== 'running') return;
+  const now = performance.now();
+  if (now - lastShot < 45) return;
+  lastShot = now;
+  const src = actx.createBufferSource();
+  src.buffer = noiseBuf;
+  src.playbackRate.value = 1200 / tone;
+  const g = actx.createGain();
+  g.gain.value = id === 'shotgun' ? 0.14 : 0.09;
+  const f = actx.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.value = tone;
+  src.connect(f).connect(g).connect(actx.destination);
+  src.start();
+  g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
 }
 let lastShot = 0;
 function sfxShot() {
@@ -1044,8 +1063,20 @@ function tickOnce() {
   wantJump = false; wantCrouch = false; wantProne = false; wantStand = false; wantGloo = false;
 
   const before = m.bullets.length;
+  const hitsBefore = m.player.kills;
+  const hurtBefore = m.player.lastHitT;
   step(m, TICK, p.alive ? input : null);
-  if (m.bullets.length > before) sfxShot();
+  if (m.bullets.length > before) sfxWeapon(p.weapon);
+  if (m.hitMarker > 0.1 && lastHitMarker <= 0.1) sfxTone(1800, 0.05, 0.05, 'square');
+  lastHitMarker = m.hitMarker;
+  if (m.player.kills > hitsBefore) { sfxTone(520, 0.16, 0.07, 'triangle'); setTimeout(() => sfxTone(780, 0.22, 0.06, 'triangle'), 90); }
+  if (m.player.lastHitT > hurtBefore) sfxTone(120, 0.09, 0.05, 'sawtooth');
+  if (p.alive && Math.hypot(p.x - m.zone.cx, p.z - m.zone.cz) > m.zone.r && !zoneWarned) {
+    zoneWarned = true;
+    sfxTone(300, 0.3, 0.06, 'sine');
+    setTimeout(() => sfxTone(240, 0.4, 0.06, 'sine'), 320);
+  }
+  if (p.alive && Math.hypot(p.x - m.zone.cx, p.z - m.zone.cz) <= m.zone.r) zoneWarned = false;
   prevBullets = m.bullets.length;
 
   if (m.playerDead || m.state === 'over') {
