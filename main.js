@@ -1,9 +1,9 @@
-import * as THREE from './three.module.min.js?v=62';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt, mulberry32 } from './sim.js?v=62';
-import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=62';
-import { GLTFLoader } from './GLTFLoader.js?v=62';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=62';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=62';
+import * as THREE from './three.module.min.js?v=64';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt, mulberry32 } from './sim.js?v=64';
+import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=64';
+import { GLTFLoader } from './GLTFLoader.js?v=64';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=64';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=64';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -223,7 +223,7 @@ const tmpS = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const col = new THREE.Color();
 
-let rockBoxMesh = null;
+let rockBoxMesh = null, medCrossMesh = null;
 let obstaclesMesh = null, treesTrunk = null, treesLeaf = null, lootMesh = null, bushMesh = null, rockMesh = null, plinthMesh = null;
 let clutterBar = null, clutterPal = null, clutterCrate = null, tuftMesh = null;
 var horizonMesh;   // the distant treeline; follows the camera so it stays distant. No initialiser:
@@ -265,12 +265,15 @@ function buildFacades(m) {
       const step = usable / cols;
       const ox = alongX ? 0 : f.n[0] * (o.w / 2 + 0.05);
       const oz = alongX ? f.n[1] * (o.d / 2 + 0.05) : 0;
+      const hasDoor = (f.n[0] === -1 || f.n[1] === -1) && o.h >= 3.0 && f.width >= 3.0;
       const firstY = o.h < 4.4 ? Math.max(1.05, o.h * 0.42) : 2.0;
       for (let fi = 0; fi < 4; fi++) {
         const y = firstY + fi * 2.4;
         if (y + 0.6 > o.h - 0.3) break;
         for (let ci = 0; ci < cols; ci++) {
           const t = -f.width / 2 + 1.1 + step * (ci + 0.5);
+          // leave the doorway clear on the ground floor: the team asked for the crowding to go
+          if (hasDoor && fi === 0 && Math.abs(t) < 1.8) continue;
           wins.push({
             x: o.x + (alongX ? t : ox), y, z: o.z + (alongX ? oz : t),
             nx: f.n[0], nz: f.n[1], lit: m.rand() < 0.12,
@@ -278,7 +281,7 @@ function buildFacades(m) {
         }
       }
       // door and sign only on the shaded faces, which is where the player usually looks
-      if ((f.n[0] === -1 || f.n[1] === -1) && o.h >= 3.0 && f.width >= 3.0) {
+      if (hasDoor) {
         doors.push({ x: o.x + (alongX ? 0 : ox * 1.004), y: 1.15, z: o.z + (alongX ? oz * 1.004 : 0), nx: f.n[0], nz: f.n[1] });
         signs.push({
           x: o.x + (alongX ? 0 : ox * 1.01), y: 2.85, z: o.z + (alongX ? oz * 1.01 : 0),
@@ -359,11 +362,16 @@ function buildProps(m) {
   if (obstaclesMesh.instanceColor) obstaclesMesh.instanceColor.needsUpdate = true;
   const rndR = mulberry32(31415);
   const ROCK_COLS = [0x9b998f, 0x8e8c83, 0xa5a297, 0x918f86];
-  rockBoxMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.62, 0), matWhite(), Math.max(1, boulders.length));
+  rockBoxMesh = new THREE.InstancedMesh(mergeGeometries([
+    new THREE.DodecahedronGeometry(0.62, 0),
+    new THREE.DodecahedronGeometry(0.44, 0).translate(0.30, 0.30, -0.22),
+    new THREE.DodecahedronGeometry(0.34, 0).translate(-0.34, 0.18, 0.26),
+  ], false) || new THREE.DodecahedronGeometry(0.62, 0), matWhite(), Math.max(1, boulders.length));
   boulders.forEach((o, i) => {
     tmpQ.setFromAxisAngle(UP, rndR() * 6.28);
-    tmpV.set(o.x, o.h * 0.46, o.z);
-    tmpS.set(o.w * 0.82, o.h * 0.92, o.d * 0.82);
+    // base sits below ground level so no edge shows at the grass line
+    tmpV.set(o.x, o.h * 0.34, o.z);
+    tmpS.set(o.w * 0.86, o.h * 1.0, o.d * 0.86);
     tmpMat.compose(tmpV, tmpQ, tmpS);
     rockBoxMesh.setMatrixAt(i, tmpMat);
     rockBoxMesh.setColorAt(i, col.setHex(ROCK_COLS[i % ROCK_COLS.length]));
@@ -381,14 +389,16 @@ function buildProps(m) {
   scene.add(obstaclesMesh);
 
   // a dark plinth at the base of every solid: cheap contact grounding
-  plinthMesh = new THREE.InstancedMesh(boxGeo, matWhite(), m.obstacles.length);
-  m.obstacles.forEach((o, i) => {
+  const plinthOf = m.obstacles.filter((o) => o.kind !== 'rock');
+  plinthMesh = new THREE.InstancedMesh(boxGeo, matWhite(), Math.max(1, plinthOf.length));
+  plinthOf.forEach((o, i) => {
     tmpV.set(o.x, 0.1, o.z);
     tmpS.set(o.w * 1.05, 0.2, o.d * 1.05);
     tmpMat.compose(tmpV, tmpQ.identity(), tmpS);
     plinthMesh.setMatrixAt(i, tmpMat);
     plinthMesh.setColorAt(i, col.setHex(PALETTE[o.kind] || PALETTE.fallback).multiplyScalar(0.45));
   });
+  plinthMesh.count = plinthOf.length;
   plinthMesh.instanceMatrix.needsUpdate = true;
   if (plinthMesh.instanceColor) plinthMesh.instanceColor.needsUpdate = true;
   plinthMesh.receiveShadow = true;
@@ -570,8 +580,8 @@ function buildProps(m) {
       const x = cx + (rndT() - 0.5) * 1.2;
       const z = cz + (rndT() - 0.5) * 1.2;
       const sc = 0.62 + rndT() * 0.62;
-      tmpQ.setFromAxisAngle(UP, rndT() * 6.28);
-      tmpV.set(x, 0, z); tmpS.set(sc, sc * (0.8 + rndT() * 0.5), sc);
+      tmpQ.setFromEuler(new THREE.Euler((rndT() - 0.5) * 0.5, rndT() * 6.28, (rndT() - 0.5) * 0.5));
+      tmpV.set(x, 0, z); tmpS.set(sc * (0.85 + rndT() * 0.3), sc * (0.7 + rndT() * 0.8), sc);
       tmpMat.compose(tmpV, tmpQ, tmpS);
       tuftMesh.setMatrixAt(tn, tmpMat);
       tuftMesh.setColorAt(tn, col.setHex(TUFT_COLS[tn % TUFT_COLS.length]));
@@ -619,6 +629,16 @@ function buildProps(m) {
   lootMesh = mkLoot('weapon', gunGeo);
   mkLoot('ammo', crateGeo);
   mkLoot('medkit', medGeo);
+  // a bold white cross on the lid, on its own white material: the loot mesh tints every instance,
+  // so a cross inside that geometry would come out teal with the box
+  const crossCap = capOf('medkit');
+  medCrossMesh = new THREE.InstancedMesh(mergeGeometries([
+    new THREE.BoxGeometry(0.34, 0.03, 0.10),
+    new THREE.BoxGeometry(0.10, 0.03, 0.28),
+  ], false) || new THREE.BoxGeometry(0.34, 0.03, 0.28), new THREE.MeshLambertMaterial({ color: 0xf6f8f6 }), crossCap);
+  medCrossMesh.count = 0;
+  medCrossMesh.frustumCulled = false;
+  scene.add(medCrossMesh);
   mkLoot('armor', armorGeo);
   mkLoot('gloo', glooGeo);
   mkLoot('other', new THREE.BoxGeometry(0.46, 0.46, 0.46));
@@ -1000,7 +1020,7 @@ function lootColor(it) {
 
 function clearScene() {
   clearChars();
-  for (const obj of [obstaclesMesh, treesTrunk, treesLeaf, lootMesh, shadowMesh, ringMesh, glooMesh, zoneWall, zoneRing, nextRing, tracerLines, bushMesh, rockMesh, plinthMesh, clutterBar, clutterPal, clutterCrate, tuftMesh, rockBoxMesh, facadeWin, facadeDoor, facadeSign, capMesh, ...Object.values(lootByKind).map((k) => k.mesh)]) {
+  for (const obj of [obstaclesMesh, treesTrunk, treesLeaf, lootMesh, shadowMesh, ringMesh, glooMesh, zoneWall, zoneRing, nextRing, tracerLines, bushMesh, rockMesh, plinthMesh, clutterBar, clutterPal, clutterCrate, tuftMesh, rockBoxMesh, medCrossMesh, facadeWin, facadeDoor, facadeSign, capMesh, ...Object.values(lootByKind).map((k) => k.mesh)]) {
     if (obj) { scene.remove(obj); if (obj.geometry !== boxGeo) obj.geometry.dispose(); }
   }
 }
@@ -1363,7 +1383,17 @@ function syncWorld(m, alpha, dt = 0.016) {
     tmpMat.compose(tmpV, tmpQ, tmpS);
     bucket.mesh.setMatrixAt(slot[kind], tmpMat);
     bucket.mesh.setColorAt(slot[kind], col.setHex(lootColor(it)));
+    if (kind === 'medkit' && medCrossMesh && slot[kind] < medCrossMesh.instanceMatrix.count) {
+      tmpV.y += 0.168 * s;
+      tmpMat.compose(tmpV, tmpQ, tmpS);
+      medCrossMesh.setMatrixAt(slot[kind], tmpMat);
+      tmpV.y -= 0.168 * s;
+    }
     slot[kind]++;
+  }
+  if (medCrossMesh) {
+    medCrossMesh.count = slot.medkit || 0;
+    medCrossMesh.instanceMatrix.needsUpdate = true;
   }
   for (const kind in lootByKind) {
     const bucket = lootByKind[kind];
