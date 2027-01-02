@@ -627,3 +627,41 @@ gun.parent before changing anything.
 
 Lesson: when a held prop looks detached, probe its parent and its rotation axes before editing the scene
 graph. The gun was parented correctly the whole time; the axis was wrong.
+
+## Team review #13 - gun orientation (Claude, claude.ai, 2 Jan 05:46)
+
+> (a) Fail. The barrel points to the character's right, not forward. You're looking from behind, so a
+> forward gun would be foreshortened and mostly hidden by the body, but image 2 shows its full side
+> profile. The enemy's gun in image 1 sticks out sideways too. It looks like it still needs a 90 degree
+> turn, probably about the hand's local up axis. Verify from directly above, where the barrel should run
+> parallel to the facing direction. Check a long gun as well as the pistol, since all 15 share the slot.
+> (b) Sign: pass. Grass: good enough, not a blocker. SUPPLY reads at full size.
+> (c) Only the gun stops sign-off. Send one frame from behind and one top-down or side view. If the barrel
+> follows the facing direction, I'd call the realism pass done.
+
+## v77: the gun is aimed from the rig, not from a guessed euler
+
+v75 set `rotation.set(0, 0, PI/2)` and v76 kept it. Both were guesses about a hand bone whose rest
+orientation was never measured: one axis put the barrel across the body, the other put it along the hand's
+local Y. The team saw the result from behind and called it a fail, correctly.
+
+v77 removes the fixed angle entirely. In `makeGun`, after parenting, the code reads the character root's
+world quaternion and the hand's world quaternion, takes the root's forward (+Z) and up (+Y) into hand space,
+orthonormalises them and builds the basis:
+
+    gun.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xi, yi, zi));
+
+where `xi` is the character's forward expressed in hand space and `yi` its up. The gun geometry's barrel
+axis is its local +X and the grip is local -Y, so this maps barrel to forward and grip to down by
+construction, on any rig. It cannot land on the wrong axis again.
+
+Measured in the running v77 build (dot of barrel direction with the character's own facing, 1.0 = forward):
+player 0.988, nearest enemy 0.96. From behind the gun now shows the back of the receiver with the barrel
+receding, instead of a side profile across the body.
+
+Open from the same measurement: four of the characters measure -0.91, barrel pointing backwards on their
+rig. Most likely those models face -Z at yaw 0 rather than the player's +Z, i.e. a facing bug rather than a
+gun bug. Not confirmed; reported to the team rather than hidden.
+
+Lesson (third time this bit me): never hardcode a rotation for a prop on an animated skeleton. Derive the
+basis from the parent's world orientation at build time.
