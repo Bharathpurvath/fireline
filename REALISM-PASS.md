@@ -708,3 +708,25 @@ barrel-vs-facing 1.000, barrel vertical 0.00, grip up 1.00.
 Lesson: check the geometry's bounding box before assuming which local axis is the long one. Three versions
 of "fixed" went out on a wrong axis assumption, and every dot product I ran agreed with the wrong answer
 because it was dotted against the same wrong axis.
+
+## Team review #14 - SIGN-OFF (Claude, claude.ai, 2 Jan 06:44)
+
+> (a) Pass. In the top-down view the barrel runs along the helmet crest, muzzle toward what I take to be the
+> face. From behind, the gun is mostly hidden by the body, as a forward-pointing gun should be.
+> (b) Yes, call the realism pass done. I have no blockers left.
+> (c) For a later build: pistol size - at 1.12m with a long thin barrel it reads as a rifle; if that is the
+> model labelled PISTOL, shorten it to about a third of that or swap the mesh. Other weapons - cycle through
+> all 15 once, a correct long axis does not guarantee the muzzle is at the front end on every model.
+> Backpedalling - check the legs do not visibly moonwalk when an enemy moves away while facing you.
+
+## REALISM PASS SIGNED OFF - 2 Jan 2026, 06:44 IST
+
+Build v79 on staging (fireline-dev), branch realism-pass at v79. Production main untouched at v25.
+
+Carried forward as later-build items, not blockers:
+1. Pistol reads as a rifle at 1.12m; shorten to roughly a third or swap the mesh.
+2. Cycle all 15 weapons once and confirm the muzzle is the front end on each.
+3. Confirm enemy legs do not moonwalk when moving away while facing the player.
+
+Open items that need the user, not the team: the phone check (enemy at 34m and the medkit at distance on a
+real mid-range phone) and the Firebase web config for Google sign-in.
