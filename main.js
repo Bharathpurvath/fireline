@@ -1,9 +1,9 @@
-import * as THREE from './three.module.min.js?v=71';
-import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt, mulberry32 } from './sim.js?v=71';
-import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=71';
-import { GLTFLoader } from './GLTFLoader.js?v=71';
-import { clone as cloneSkeleton } from './SkeletonUtils.js?v=71';
-import { mergeGeometries } from './BufferGeometryUtils.js?v=71';
+import * as THREE from './three.module.min.js?v=76';
+import { createMatch, step, countAlive, WEAPONS, WORLD, HALF, RARITY, AREAS, areaAt, mulberry32 } from './sim.js?v=76';
+import { loadProfile, saveProfile, recordMatch, signInWithGoogle, googleConfigured } from './auth.js?v=76';
+import { GLTFLoader } from './GLTFLoader.js?v=76';
+import { clone as cloneSkeleton } from './SkeletonUtils.js?v=76';
+import { mergeGeometries } from './BufferGeometryUtils.js?v=76';
 
 // ---------------------------------------------------------------- setup
 const canvas = document.getElementById('game');
@@ -217,6 +217,7 @@ scene.add(groundOverlay);
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
 const matWhite = () => new THREE.MeshLambertMaterial({ color: 0xffffff });
 const tmpMat = new THREE.Matrix4();
+const lootMat = new THREE.Matrix4();
 const tmpQ = new THREE.Quaternion();
 const tmpV = new THREE.Vector3();
 const tmpS = new THREE.Vector3();
@@ -346,8 +347,15 @@ function buildFacades(m) {
   for (const o of m.obstacles) {
     if (o.kind !== 'building' && o.kind !== 'container' && o.kind !== 'temple') continue;
     if (o.h < 3.2) continue;
-    bands.push({ x: o.x, y: 0.42, z: o.z, w: o.w, d: o.d });
-    for (let y = 2.35; y < o.h - 0.6; y += 2.4) bands.push({ x: o.x, y, z: o.z, w: o.w, d: o.d });
+    // floor lines sit between the window rows, never across them: rows start at firstY and
+    // step 2.4m, and a window frame reaches 0.69m below its centre
+    // no band at the base: it ran straight across the doorway, which is the same bug as the
+    // ledges across the windows. Floor lines only, and only between the window rows.
+    const firstY = o.h < 4.4 ? Math.max(1.05, o.h * 0.42) : 2.0;
+    for (let y = firstY - 0.86; y < o.h - 0.6; y += 2.4) {
+      if (y < 0.95) continue;
+      bands.push({ x: o.x, y, z: o.z, w: o.w, d: o.d });
+    }
   }
   if (bands.length) {
     floorBand = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xb3ac9d }), bands.length);
@@ -371,7 +379,20 @@ function buildFacades(m) {
     place(winSill, sills);
   }
   if (marks.length) {
-    signMark = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.5, 0.26), new THREE.MeshLambertMaterial({ color: 0xe8e2d2 }), marks.length);
+    // the bar over the door carries a word: a blank white bar read as an unfinished asset
+    const signTex = (() => {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 48;
+      const g = c.getContext('2d');
+      g.fillStyle = '#e8e2d2'; g.fillRect(0, 0, 256, 48);
+      g.fillStyle = '#161a14'; g.font = 'bold 38px Arial, sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('SUPPLY', 128, 25);
+      const t = new THREE.CanvasTexture(c);
+      t.anisotropy = 4;
+      return t;
+    })();
+    signMark = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.5, 0.26), new THREE.MeshLambertMaterial({ map: signTex }), marks.length);
     place(signMark, marks);
   }
   if (wins.length) {
@@ -585,7 +606,7 @@ function buildProps(m) {
   scene.add(clutterPal);
 
   const crateClutterGeo = new THREE.BoxGeometry(0.72, 0.72, 0.72).translate(0, 0.36, 0);
-  clutterCrate = new THREE.InstancedMesh(crateClutterGeo, new THREE.MeshLambertMaterial({ color: 0x8a7a5c }), Math.max(1, cras.length));
+  clutterCrate = new THREE.InstancedMesh(crateClutterGeo, new THREE.MeshLambertMaterial({ color: 0x9c7442 }), Math.max(1, cras.length));
   cras.forEach((b, i) => {
     tmpQ.setFromAxisAngle(UP, b.rot);
     tmpV.set(b.x, 0, b.z); tmpS.set(b.s, b.s, b.s);
@@ -614,19 +635,32 @@ function buildProps(m) {
   barrelHoopMesh.instanceMatrix.needsUpdate = true;
   scene.add(barrelHoopMesh);
 
-  // a crate frame, not plates: corner posts plus a thin rim along the top and bottom edges,
-  // so the wood body still shows between them
+  // a crate frame, not plates: corner posts plus a thin rim along the top and bottom edges, a
+  // diagonal brace on each face and two plank seams, so it reads as boards instead of a case
   const slat = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g; };
   const rim = (y) => [
-    slat(0.80, 0.06, 0.06, 0, y, -0.37), slat(0.80, 0.06, 0.06, 0, y, 0.37),
-    slat(0.06, 0.06, 0.74, -0.37, y, 0), slat(0.06, 0.06, 0.74, 0.37, y, 0),
+    slat(0.79, 0.045, 0.045, 0, y, -0.368), slat(0.79, 0.045, 0.045, 0, y, 0.368),
+    slat(0.045, 0.045, 0.73, -0.368, y, 0), slat(0.045, 0.045, 0.73, 0.368, y, 0),
   ];
+  const diag = (axis, sgn) => {
+    const g = new THREE.BoxGeometry(0.74, 0.05, 0.02);
+    g.rotateZ(Math.PI / 4);
+    if (axis === 'x') g.rotateY(Math.PI / 2);
+    g.translate(axis === 'x' ? sgn * 0.366 : 0, 0.36, axis === 'z' ? sgn * 0.366 : 0);
+    return g;
+  };
+  const seamZ = (y, sgn) => slat(0.70, 0.018, 0.01, 0, y, sgn * 0.362);
+  const seamX = (y, sgn) => slat(0.01, 0.018, 0.70, sgn * 0.362, y, 0);
   const slatGeo = mergeGeometries([
-    ...rim(0.06), ...rim(0.68),
-    slat(0.07, 0.74, 0.07, -0.37, 0.37, -0.37), slat(0.07, 0.74, 0.07, 0.37, 0.37, -0.37),
-    slat(0.07, 0.74, 0.07, -0.37, 0.37, 0.37), slat(0.07, 0.74, 0.07, 0.37, 0.37, 0.37),
-  ], false) || new THREE.BoxGeometry(0.80, 0.06, 0.06);
-  crateSlatMesh = new THREE.InstancedMesh(slatGeo, HARDWARE, Math.max(1, cras.length));
+    ...rim(0.055), ...rim(0.665),
+    slat(0.055, 0.72, 0.055, -0.368, 0.36, -0.368), slat(0.055, 0.72, 0.055, 0.368, 0.36, -0.368),
+    slat(0.055, 0.72, 0.055, -0.368, 0.36, 0.368), slat(0.055, 0.72, 0.055, 0.368, 0.36, 0.368),
+    diag('z', 1), diag('z', -1), diag('x', 1), diag('x', -1),
+    seamZ(0.26, 1), seamZ(0.26, -1), seamZ(0.46, 1), seamZ(0.46, -1),
+    seamX(0.26, 1), seamX(0.26, -1), seamX(0.46, 1), seamX(0.46, -1),
+  ], false) || new THREE.BoxGeometry(0.79, 0.045, 0.045);
+  const crateFrame = new THREE.MeshLambertMaterial({ color: 0x4a3626 });
+  crateSlatMesh = new THREE.InstancedMesh(slatGeo, crateFrame, Math.max(1, cras.length));
   cras.forEach((b, i) => {
     tmpQ.setFromAxisAngle(UP, b.rot);
     tmpV.set(b.x, 0, b.z); tmpS.set(b.s, b.s, b.s);
@@ -693,15 +727,20 @@ function buildProps(m) {
       tn++;
     }
   }
-  // a few blades against each boulder so it sits in the grass instead of on it
+  // a few blades against each boulder so it sits in the grass instead of on it: clumps of 4-6,
+  // half of them close enough to the stone to overlap its contact line
   for (const o of boulders) {
-    for (let k = 0; k < 3 && tn < TUFT_N; k++) {
-      const ang = rndT() * 6.28;
-      const rr = Math.max(o.w, o.d) * 0.46 + 0.25 + rndT() * 0.45;
-      const sc = 0.7 + rndT() * 0.5;
+    const n = 9 + Math.floor(rndT() * 5);
+    const a0 = rndT() * 6.28;
+    for (let k = 0; k < n && tn < TUFT_N; k++) {
+      // all the way round the stone, not one arc: from any camera angle some of the clump shows
+      const ang = a0 + (k / n) * 6.28 + (rndT() - 0.5) * 0.5;
+      const rr = Math.max(o.w, o.d) * 0.44 + (rndT() - 0.35) * 0.24;
+      const sc = 0.85 + rndT() * 0.55;
       tmpQ.setFromEuler(new THREE.Euler((rndT() - 0.5) * 0.4, rndT() * 6.28, (rndT() - 0.5) * 0.4));
       tmpV.set(o.x + Math.cos(ang) * rr, 0, o.z + Math.sin(ang) * rr);
-      tmpS.set(sc, sc * (0.8 + rndT() * 0.6), sc);
+      // taller than the open-field tufts: at play distance these have to survive the shrink
+      tmpS.set(sc, sc * (1.25 + rndT() * 0.7), sc);
       tmpMat.compose(tmpV, tmpQ, tmpS);
       tuftMesh.setMatrixAt(tn, tmpMat);
       tuftMesh.setColorAt(tn, col.setHex(TUFT_COLS[tn % TUFT_COLS.length]));
@@ -754,14 +793,10 @@ function buildProps(m) {
   const crossCap = capOf('medkit');
   const cx = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g; };
   medCrossMesh = new THREE.InstancedMesh(mergeGeometries([
-    // lid
-    cx(0.34, 0.03, 0.10, 0, 0.155, 0), cx(0.10, 0.03, 0.26, 0, 0.155, 0),
-    // long sides (z), faces are 0.46 x 0.28
-    cx(0.30, 0.09, 0.03, 0, 0, 0.172), cx(0.09, 0.22, 0.03, 0, 0, 0.172),
-    cx(0.30, 0.09, 0.03, 0, 0, -0.172), cx(0.09, 0.22, 0.03, 0, 0, -0.172),
-    // ends (x), faces are 0.32 x 0.28
-    cx(0.03, 0.09, 0.22, 0.242, 0, 0), cx(0.03, 0.22, 0.09, 0.242, 0, 0),
-    cx(0.03, 0.09, 0.22, -0.242, 0, 0), cx(0.03, 0.22, 0.09, -0.242, 0, 0),
+    // lid: a big plus across the whole top face
+    cx(0.38, 0.03, 0.12, 0, 0.155, 0), cx(0.12, 0.03, 0.28, 0, 0.155, 0),
+    // front face (z), 0.46 x 0.28
+    cx(0.34, 0.10, 0.03, 0, 0, 0.172), cx(0.10, 0.24, 0.03, 0, 0, 0.172),
   ], false) || new THREE.BoxGeometry(0.34, 0.03, 0.28), new THREE.MeshLambertMaterial({ color: 0xf6f8f6 }), crossCap);
   medCrossMesh.count = 0;
   medCrossMesh.frustumCulled = false;
@@ -981,7 +1016,10 @@ function makeGun(root) {
     const k = ws.x > 0 ? 1 / ws.x : 1;
     gun.scale.setScalar(k);
     gun.position.set(0, 0.02 * k, 0.08 * k);
-    gun.rotation.set(Math.PI / 2, 0, 0);
+    // the gun geometry runs along its own x; in hand space that axis points across the body,
+    // which is why the barrel appeared to float beside the character. z=+90 turns it to point
+    // forward out of the hand.
+    gun.rotation.set(0, 0, Math.PI / 2);
     hand.add(gun);
   } else {
     // no hand bone found: keep the character visibly armed anyway
@@ -1146,7 +1184,7 @@ function syncChars(m, alpha, dt) {
 }
 
 function lootColor(it) {
-  if (it.kind === 'weapon') return [0xb9c0c6, 0x4a7fa8, 0xc9a44a][it.rarity || 0];
+  if (it.kind === 'weapon') return [0x3e444b, 0x2f5f8a, 0x8a6a1e][it.rarity || 0];
   if (it.kind === 'ammo') return 0x4a7fa8;
   if (it.kind === 'medkit') return 0x4a9e6b;
   if (it.kind === 'gloo') return 0xb85c8a;
@@ -1518,6 +1556,7 @@ function syncWorld(m, alpha, dt = 0.016) {
     tmpS.set(s, s, s);
     tmpMat.compose(tmpV, tmpQ, tmpS);
     bucket.mesh.setMatrixAt(slot[kind], tmpMat);
+    lootMat.copy(tmpMat);
     bucket.mesh.setColorAt(slot[kind], col.setHex(lootColor(it)));
     if (lootShadowMesh && lootIdx < lootShadowMesh.instanceMatrix.count) {
       tmpQ.identity();
@@ -1529,7 +1568,7 @@ function syncWorld(m, alpha, dt = 0.016) {
     }
     if (kind === 'medkit' && medCrossMesh && slot[kind] < medCrossMesh.instanceMatrix.count) {
       tmpMat.compose(tmpV, tmpQ, tmpS);
-      medCrossMesh.setMatrixAt(slot[kind], tmpMat);
+      medCrossMesh.setMatrixAt(slot[kind], lootMat);
     }
     slot[kind]++;
   }
