@@ -665,3 +665,21 @@ gun bug. Not confirmed; reported to the team rather than hidden.
 
 Lesson (third time this bit me): never hardcode a rotation for a prop on an animated skeleton. Derive the
 basis from the parent's world orientation at build time.
+
+## v78: the aim is re-applied after every animation update
+
+v77 aimed the gun once, at build time, against the hand's rest pose. The hand bone's orientation comes from
+the animation clip, so the gun then rotated with the arm: the player happened to sit in a pose where the
+barrel looked forward, while the enemies' barrels hung at 45 degrees. My v77 verification measured only the
+player, which is why it passed a build the team could see was still wrong.
+
+v78 extracts the aim into `aimGun(root, gun)` and calls it after every `mixer.update(dt)` in `syncChars`,
+so each character's barrel is put back onto its own forward axis every frame. The gun stays in the hand for
+position; only orientation is corrected. Cost is a handful of vector operations per character.
+
+Verified on every character in the running build, not a sample: all 15 measure barrel-vs-facing 1.000,
+barrel vertical component 0.00, grip straight down. Player holds a pistol, the nearest enemy a long gun, and
+both align, because the aim is derived per character rather than tuned to one weapon.
+
+Lesson: a one-off alignment against a rest pose is not a fix on an animated skeleton. And verify on every
+instance, not the one that is convenient to measure.
