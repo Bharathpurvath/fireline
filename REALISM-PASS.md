@@ -543,3 +543,87 @@ Frames: v68-building, v68-loot.
   it now sits at 0.17m with a 0.03m bob, so pickups rest on the grass.
 - Team verdicts: boulders pass, building passes narrowly, medkit passes at close range. Their next ask is
   a ground shadow or pickup ring for loot, and tufts against the boulder base.
+
+## Team review #11 - props on the ground, crate, medkit (Claude, claude.ai, 2 Jan 04:45)
+
+> (a) Pass for grounding: crate, barrel, pistol and medkit all sit on the ground, and no ring is needed.
+> But the medkit fails as a medkit. I can't see a cross in image 4, only white shapes poking out from the
+> base and side, so it looks like a toy truck or a box dropped on a gun. Put a large white cross on the top
+> face and one on the front, and check nothing is clipping into it.
+> (b) Still a frame. The panels are flat grey-taupe inside a near-black border, so it could be a cooler or
+> a display case. Warm the wood and add one diagonal brace or two plank seams.
+> (c) Barrel hoops are right. The crate rim is too heavy, so make it dark brown and a bit thinner. I can't
+> see any slats.
+> (d) In order of how much they hurt: ledges cut across the windows on the big building, on all three
+> floors - looks like a bug; boulder grass too sparse, try clumps of 3 to 5 overlapping the rock; the pistol
+> pickup is pale blue-white and reads as a plastic water gun, use dark gunmetal; the sign over the door is a
+> blank white bar on green, give it a word or remove the bar.
+> I wouldn't sign off until the ledges and medkit are fixed. The rest is polish.
+
+Chat: https://claude.ai/chat/8de76696-465d-3a7d-be87-190c27cb6cba
+Frames: v71-clutter-frame, v71-ground-frame, v71-* zooms.
+
+## Team review #12 - ledges, medkit, crate (Claude, claude.ai, 2 Jan 04:54)
+
+> (a) Pass on both. The ledges clear every window, and the medkit now reads instantly as a medkit.
+> (b) Boards. The warm wood, brace and seams do the job.
+> (c) One thing to check before you call it. In image 2, a dark gun barrel sticks out to the left of your
+> character's head and seems to float, detached from the hands. It could be an aim or animation pose caught
+> mid-frame, or the new gunmetal making an old offset visible. Look at it from the side: if the gun isn't in
+> a hand, fix it. If it is, I'd sign off.
+> Not blockers: base band - image 3 still shows a low ledge under the ground-floor windows on both sides of
+> the door (that is the window sills, not the removed band); boulder grass better but faint at play
+> distance, make the blades slightly taller if cheap; SUPPLY sign readable in a crop, very faint at full
+> size, larger darker letters would help.
+
+Chat: https://claude.ai/chat/8de76696-465d-3a7d-be87-190c27cb6cba
+Frames: v74-clutter-frame, v74-loot-frame, v74-* zooms.
+
+## v70-v74: props on the ground, ledges, medkit cross, crate, sign
+
+- v70: loot sat at 0.17m but had no ground contact, so a pickup read as loose geometry. Every pickup now
+  drops a soft contact disc (0.30m circle, 0.38 opacity) under it, scaled with the item. Tufts seed along
+  boulder bases. Barrel hoops and crate slats became their own instanced meshes, proud of the body.
+- v70 crate bug: the "slats" were two full plates covering the whole top and bottom, so a crate rendered as
+  a near-black brick with a grey window in it. The team's #11 review caught the result. Rebuilt as corner
+  posts plus a thin rim top and bottom.
+- v71: hardware tone warmed off near-black (0x3a322a); crate body warmed to 0x9c7442; contact discs under
+  barrels, pallets and crates; rims thinned and moved to their own dark-brown material (0x4a3626).
+- v72: floor bands were on a fixed 2.35m cadence while window rows start at 2.0m and step 2.4m, so every
+  band landed across a window. Bands now derive from the window rows (firstY - 0.86) and sit between them.
+  Diagonal brace on every crate face plus two plank seams. Pistol loot colour to dark gunmetal. Boulder
+  tufts became clumps of 4-6, half of them overlapping the rock's contact line. The bar over the door got a
+  word: a 256x48 canvas texture reading SUPPLY.
+- v73: the band at 0.42m ran straight across the doorway, the same bug as the ledges. Base band removed;
+  floor lines only, and only between window rows.
+- v74: the medkit cross was its own instanced mesh, and its matrix was being composed from the
+  contact-shadow matrix (tmpV had already been reset to y=0.02 with identity rotation) instead of the
+  item's. Every medkit's cross was lying on the grass beside the box, which is exactly the "white shapes
+  poking out from the base and side" the team saw in #11. Fixed by copying the item matrix into lootMat
+  before the shadow block overwrites the temporaries. End-face crosses dropped; lid cross widened to
+  0.38 x 0.12, front cross 0.34 x 0.10.
+
+Lesson: when one instanced mesh is positioned from the same tmpV/tmpQ/tmpS temporaries as another, any
+intervening block that reuses those temporaries silently reparents the second mesh. Copy the matrix first.
+
+Open after #12: the held gun. In the loot frame a dark barrel appears to float left of the character's
+head. makeGun() parents the gun to the 'handslotr' bone when it finds it and otherwise falls back to a
+fixed root offset of (0.28, 1.05, 0.42), which would look exactly like this. Needs an in-page check of
+gun.parent before changing anything.
+
+## v75-v76: held gun axis, sign letters, boulder clumps
+
+- v75 held gun: the team's #12 check was right that the barrel sat beside the head, but the diagnosis was
+  not parenting. An in-page probe found all 15 gun meshes are children of `handslotr` with local position
+  `[0, 0.03, 0.1]` and rotation `[1.57, 0, 0]` - never detached. The rotation was applied on the wrong axis,
+  so the gun lay across the body with the barrel pointing past the shoulder. Changed to
+  `rotation.set(0, 0, Math.PI/2)`: the barrel now points forward out of the hand, level with the ground.
+  Verified in the v76 gun crop.
+- v75 sign: letters from thin grey to `bold 38px` in `#161a14` on the same 256x48 canvas. SUPPLY is legible
+  in a crop and visible at full size on the building.
+- v75/v76 boulder grass: blades taller (`sc * (1.25 + rnd*0.7)`) and the clump now wraps the whole stone
+  (`9 + rnd*5` blades at `a0 + k/n * 2pi`) instead of sitting in a 1.6 rad arc that could fall entirely on
+  the far side. Base crop shows tufts along the visible contact line.
+
+Lesson: when a held prop looks detached, probe its parent and its rotation axes before editing the scene
+graph. The gun was parented correctly the whole time; the axis was wrong.
