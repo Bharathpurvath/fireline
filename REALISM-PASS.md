@@ -683,3 +683,28 @@ both align, because the aim is derived per character rather than tuned to one we
 
 Lesson: a one-off alignment against a rest pose is not a fix on an animated skeleton. And verify on every
 instance, not the one that is convenient to measure.
+
+## v79: the gun's barrel is its local Z, not its local X
+
+The held gun geometry (`gunGeo`, line ~884) is built long in Z: body 0.10 x 0.13 x 0.55 centred at z=0.05,
+barrel 0.05 x 0.05 x 0.42 out to z=+0.71, grip 0.07 x 0.16 x 0.12 at y=-0.13, stock at z=-0.30. Its
+bounding box is 0.10 x 0.27 x 1.12.
+
+v75, v77 and v78 all aimed the local X axis, which is the gun's 10cm width. That is why every dot product
+said 1.000 while the gun visibly lay across the body, and why the debug bar drawn along "the barrel" ran at
+right angles to the visible gun: the bar was the gun's width. The four characters that measured -0.91 were
+the same mistake, not a facing bug.
+
+v79 aims local +Z at the character's forward and local +Y at up, with X = Y x Z, re-applied after every
+mixer update.
+
+Position test (the one that cannot be fooled by a reference axis):
+- muzzle vertex (+Z extreme) offset from the root (0.91, 0.54, -0.13); projection on facing +0.80m.
+- stock vertex (-Z extreme) offset (0.02, 0.53, 0.55); projection -0.32m.
+- head bone +0.96m up, projection 0.00.
+So the muzzle is 0.8m in front of the body centre and the stock behind it. All characters measure
+barrel-vs-facing 1.000, barrel vertical 0.00, grip up 1.00.
+
+Lesson: check the geometry's bounding box before assuming which local axis is the long one. Three versions
+of "fixed" went out on a wrong axis assumption, and every dot product I ran agreed with the wrong answer
+because it was dotted against the same wrong axis.
